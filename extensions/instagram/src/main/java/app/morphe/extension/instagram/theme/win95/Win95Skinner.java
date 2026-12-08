@@ -185,7 +185,7 @@ final class Win95Skinner {
 
     /** Bottom sheets and action sheets: raised silver windows. */
     private static final Set<String> SHEET_IDS = new HashSet<>(Arrays.asList(
-            "bottom_sheet_container", "bottom_sheet_container_view", "action_sheet_container"));
+            "bottom_sheet_container_view", "action_sheet_container"));
 
     /** Sheet titles shown as navy title bars. */
     private static final Set<String> SHEET_TITLE_IDS = new HashSet<>(Arrays.asList(
@@ -214,7 +214,8 @@ final class Win95Skinner {
             boolean centered = where.centered;
             String story = where.story;
             boolean tray = where.tray || "reels_tray_container".equals(id);
-            if (id != null && SHEET_IDS.contains(id) && !(view.getBackground() instanceof BevelDrawable)) {
+            if (id != null && SHEET_IDS.contains(id) && !(view.getBackground() instanceof BevelDrawable)
+                    && isPanelSized(view)) {
                 // Sheets and menus become raised windows.
                 view.setBackgroundTintList(null);
                 view.setBackground(new BevelDrawable(BevelDrawable.RAISED, Win95.SILVER, density(view)));
@@ -600,6 +601,16 @@ final class Win95Skinner {
         ring.setLayerType(View.LAYER_TYPE_HARDWARE, clear);
         ring.setTag(TAG_HIDDEN_RING);
         ring.invalidate();
+    }
+
+    /**
+     * A sheet's outer container can span the whole screen, see-through above the sheet so
+     * the post shows behind it; painting that would hide the post. Only panels shorter than
+     * the screen are painted.
+     */
+    private static boolean isPanelSized(View view) {
+        int screen = view.getResources().getDisplayMetrics().heightPixels;
+        return view.getHeight() > 0 && view.getHeight() < screen * 0.8f;
     }
 
     /** A sheet's title as a navy title bar with white bold text. */
