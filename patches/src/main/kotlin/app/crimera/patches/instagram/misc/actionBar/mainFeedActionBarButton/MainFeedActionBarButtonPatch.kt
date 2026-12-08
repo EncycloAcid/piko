@@ -23,6 +23,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import java.util.logging.Logger
 
 object BindMainFeedActionBarFingerprint : Fingerprint(
     strings = listOf("BindMainFeedActionBar"),
@@ -76,18 +77,35 @@ val mainFeedActionBarButtonPatch =
                 val markerIndex = code.withIndex().singleOrNull { (_, instruction) ->
                     instruction.getReference<StringReference>()?.string == "BindMainFeedActionBar"
                 }?.index ?: throw PatchException("Expected one main feed action bar binding marker")
+                val actionBarClass = "Linstagram/features/feed/mainfeed/actionbar/MainFeedActionBar;"
                 val containerIndex = (markerIndex + 1 until code.size - 2).singleOrNull { index ->
                     val read = code[index]
                     val field = read.getReference<FieldReference>()
                     val visibility = code[index + 2].getReference<MethodReference>()
                     read.opcode == Opcode.IGET_OBJECT &&
-                        field?.definingClass == "Linstagram/features/feed/mainfeed/actionbar/MainFeedActionBar;" &&
+                        field?.definingClass == actionBarClass &&
                         field.type == "Landroid/widget/LinearLayout;" &&
                         code[index + 1].opcode == Opcode.IF_EQZ &&
                         visibility?.name == "setVisibility" && visibility.parameterTypes == listOf("I") &&
                         visibility.returnType == "V" &&
                         code[index + 2].registersUsed.firstOrNull() == read.registersUsed.firstOrNull()
-                } ?: throw PatchException("Expected one main feed action button container")
+                }
+                    // Newer Instagram builds (e.g. 457) reshuffled this binding: fall back to the
+                    // first layout field read off the action bar. The hook is null-safe.
+                    ?: (markerIndex + 1 until code.size).firstOrNull { index ->
+                        val read = code[index]
+                        val field = read.getReference<FieldReference>()
+                        read.opcode == Opcode.IGET_OBJECT &&
+                            field?.definingClass == actionBarClass &&
+                            field.type in setOf("Landroid/widget/LinearLayout;", "Landroid/view/ViewGroup;")
+                    }
+                if (containerIndex == null) {
+                    // Only costs the extra action bar buttons; keep every other patch working.
+                    Logger.getLogger(this::class.java.name).warning(
+                        "Main feed action button container not found; skipping action bar buttons",
+                    )
+                    return@execute
+                }
                 val layoutRegister = code[containerIndex].registersUsed.first()
                 addInstruction(
                     containerIndex + 1,
