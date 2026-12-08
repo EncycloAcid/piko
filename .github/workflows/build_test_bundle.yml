@@ -1,0 +1,47 @@
+name: Build test patch bundle
+
+# Builds the patch bundle from this branch and attaches it to the
+# "win95-test" prerelease, so it can be downloaded on a phone and
+# imported into Morphe Manager.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ccr-f9a2424d-l6d0qe
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and publish test bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Build with Gradle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew clean buildAndroid
+
+      - name: Publish to win95-test release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete win95-test --yes --cleanup-tag || true
+          gh release create win95-test patches/build/libs/*.mpp \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Windows 95 theme test build" \
+            --notes "Test bundle built from $GITHUB_SHA. Import the .mpp in Morphe Manager, enable \"Windows 95 theme\" and disable \"Theme\"."
