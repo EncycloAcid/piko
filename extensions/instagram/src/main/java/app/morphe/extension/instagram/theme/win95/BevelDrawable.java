@@ -130,7 +130,15 @@ public class BevelDrawable extends Drawable {
 
     @Override
     public void setColorFilter(ColorFilter colorFilter) {
-        paint.setColorFilter(colorFilter);
+        // Instagram tints the backgrounds it set; the bevel keeps its own colors.
+    }
+
+    @Override
+    public void setTintList(android.content.res.ColorStateList tint) {
+    }
+
+    @Override
+    public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
     }
 
     @Override

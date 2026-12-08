@@ -90,7 +90,7 @@ final class Win95Skinner {
     private static final Set<String> FIELD_IDS = new HashSet<>(Arrays.asList(
             "reel_viewer_message_composer", "comment_composer_text_parent",
             "row_thread_composer_edittext", "action_bar_search_edit_text", "row_search_edit_text",
-            "search_bar_container"));
+            "search_bar_container", "direct_search_bar_container"));
 
     private static final Set<View> watchedRoots = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Map<View, Long> lastScan = new WeakHashMap<>();
@@ -155,7 +155,7 @@ final class Win95Skinner {
 
     private static final Set<String> FOLLOW_BUTTON_IDS = new HashSet<>(Arrays.asList(
             "profile_header_follow_button", "profile_header_user_action_follow_button",
-            "follow_button"));
+            "follow_button", "row_profile_header_button_chaining"));
 
     private static void scan(View view, int depth, Where where) {
         if (depth > MAX_DEPTH || view.getVisibility() == View.GONE) return;
@@ -198,9 +198,16 @@ final class Win95Skinner {
             if (SquareAvatar.isAvatar(view)) {
                 squareAvatar((ImageView) view);
             }
-            if ("gradient_spinner".equals(id) && view.getAlpha() != 0f) {
+            if (("gradient_spinner".equals(id) || cls.endsWith(".GradientSpinner"))
+                    && view.getAlpha() != 0f) {
                 // The story ring: the square frame marks stories instead.
                 view.setAlpha(0f);
+            }
+            whitePanelToSilver(view);
+            if ("main_feed_action_bar".equals(actionBar) && view instanceof TextView
+                    && "Home".contentEquals(((TextView) view).getText())) {
+                // The mockup's home window is titled "Instagram".
+                ((TextView) view).setText("Instagram");
             }
             if (id != null && MEDIA_IDS.contains(id)) {
                 frame(view, BevelDrawable.SUNKEN);
@@ -296,11 +303,21 @@ final class Win95Skinner {
         if (title instanceof TextView) {
             TextView text = (TextView) title;
             bold(text);
-            float max = 18 * text.getResources().getDisplayMetrics().scaledDensity;
-            if (text.getTextSize() > max) {
-                text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, max);
-            }
         }
+    }
+
+    /**
+     * Some screens (the DM inbox, sheets) paint large white panels with a fixed color rather
+     * than a theme color; those become silver like the rest of the window.
+     */
+    private static void whitePanelToSilver(View view) {
+        if (view instanceof EditText) return;
+        Drawable background = view.getBackground();
+        if (!(background instanceof android.graphics.drawable.ColorDrawable)) return;
+        if (((android.graphics.drawable.ColorDrawable) background).getColor() != Win95.WHITE) return;
+        int screen = view.getResources().getDisplayMetrics().widthPixels;
+        if (view.getWidth() < screen / 2) return;
+        view.setBackgroundColor(Win95.SILVER);
     }
 
     private static void bold(TextView text) {
@@ -532,6 +549,19 @@ final class Win95Skinner {
     static final class ButtonBackground extends StateListDrawable {
         ButtonBackground(float density, float inset) {
             BevelDrawable.addButtonStates(this, density, inset);
+        }
+
+        // Instagram re-tints its buttons after binding them, which washed the bevel out white.
+        @Override
+        public void setTintList(android.content.res.ColorStateList tint) {
+        }
+
+        @Override
+        public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
         }
     }
 

@@ -86,9 +86,13 @@ final class SquareAvatar extends Drawable {
         return null;
     }
 
+    /** Instagram's avatar views, and subclasses such as the story tray's. */
     static boolean isAvatar(View view) {
-        String cls = view.getClass().getName();
-        return view instanceof ImageView && cls.endsWith("CircularImageView");
+        if (!(view instanceof ImageView)) return false;
+        for (Class<?> c = view.getClass(); c != null && c != ImageView.class; c = c.getSuperclass()) {
+            if (c.getName().endsWith("CircularImageView")) return true;
+        }
+        return false;
     }
 
     @Override
