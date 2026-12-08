@@ -65,6 +65,8 @@ final class Win95Skinner {
         ICONS.put("creation_button", PixelIcon.CREATE);
         ICONS.put("action_bar_left_button", PixelIcon.CREATE);
         ICONS.put("action_bar_inbox_button", PixelIcon.MESSAGES);
+        ICONS.put("close_button", PixelIcon.CLOSE);
+        ICONS.put("story_interstitial_reel_item_exit_button", PixelIcon.CLOSE);
         ICONS.put("feed_tab", PixelIcon.HOME);
         ICONS.put("clips_tab", PixelIcon.REELS);
         ICONS.put("direct_tab", PixelIcon.MESSAGES);
@@ -79,7 +81,10 @@ final class Win95Skinner {
 
     /** Photos and videos framed by a sunken edge. */
     private static final Set<String> MEDIA_IDS = new HashSet<>(Arrays.asList(
-            "media_group", "carousel_media_group", "row_feed_photo_imageview"));
+            "media_group", "carousel_media_group", "row_feed_photo_imageview",
+            // Search and profile grid tiles
+            "explore_image_view_item", "image_button", "media_image_button",
+            "grid_image_1", "grid_image_2", "grid_image_3"));
 
     /** Message and comment boxes that become white sunken fields. */
     private static final Set<String> FIELD_IDS = new HashSet<>(Arrays.asList(
@@ -149,7 +154,8 @@ final class Win95Skinner {
             "news_tab"));
 
     private static final Set<String> FOLLOW_BUTTON_IDS = new HashSet<>(Arrays.asList(
-            "profile_header_follow_button", "profile_header_user_action_follow_button"));
+            "profile_header_follow_button", "profile_header_user_action_follow_button",
+            "follow_button"));
 
     private static void scan(View view, int depth, Where where) {
         if (depth > MAX_DEPTH || view.getVisibility() == View.GONE) return;
@@ -245,6 +251,7 @@ final class Win95Skinner {
                 sunkenField(view);
             } else if ((actionBar != null || inProfileActions)
                     && view instanceof ImageView && view.isClickable()) {
+                if ("main_feed_action_bar".equals(actionBar)) homeBarIcon((ImageView) view);
                 bevelButton(view, inProfileActions ? 0 : 6);
             } else if (inTabs && !tabs && view.isClickable()) {
                 bevelButton(view, 2);
@@ -422,6 +429,22 @@ final class Win95Skinner {
         }
     }
 
+    /**
+     * The home top bar's buttons have no telling ids: the one left of center creates a post,
+     * the one right of it opens notifications.
+     */
+    private static void homeBarIcon(ImageView view) {
+        if (view.getDrawable() instanceof PixelIcon || view.getWidth() == 0) return;
+        View bar = barOf(view);
+        if (bar == null || bar.getWidth() == 0) return;
+        int[] barPos = new int[2];
+        int[] pos = new int[2];
+        bar.getLocationInWindow(barPos);
+        view.getLocationInWindow(pos);
+        boolean left = pos[0] + view.getWidth() / 2 < barPos[0] + bar.getWidth() / 2;
+        icon(view, left ? PixelIcon.CREATE : PixelIcon.ACTIVITY);
+    }
+
     /** "Instagram" in bold pixel type in place of the wordmark. */
     private static void wordmark(ImageView view) {
         if (view.getDrawable() instanceof LabelDrawable) return;
@@ -477,7 +500,7 @@ final class Win95Skinner {
         if (text == null || text.length() == 0 || text.length() > 32) return false;
         float density = view.getResources().getDisplayMetrics().density;
         int height = view.getHeight();
-        return height >= 26 * density && height <= 64 * density && view.getWidth() > height;
+        return height >= 20 * density && height <= 64 * density && view.getWidth() > height;
     }
 
     private static boolean isVerticalList(String cls) {
