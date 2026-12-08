@@ -37,22 +37,27 @@ private object HomeActionModelFingerprint : Fingerprint(
 
 val hideHomeActionButtonsPatch = bytecodePatch {
     execute {
+        // Everything below only matches; nothing is changed until all checks pass, so a
+        // newer Instagram that no longer fits just loses the "hide home buttons" option.
+        fun skip(reason: String) =
+            Logger.getLogger(this::class.java.name).warning("$reason; skipping home action filter")
+
         val method = HomeActionModelFingerprint.matchAll(0..Int.MAX_VALUE)
             .singleOrNull()?.method
-            ?: throw PatchException("Expected one home action model builder")
+            ?: return@execute skip("Expected one home action model builder")
         val callIndex = method.instructions.withIndex().filter { (_, instruction) ->
             val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
             reference?.parameterTypes?.map(CharSequence::toString) ==
                 listOf("Lcom/instagram/common/session/UserSession;", "I") &&
                 reference.returnType == "Ljava/lang/String;"
         }.singleOrNull()?.index
-            ?: throw PatchException("Expected one home action name lookup")
+            ?: return@execute skip("Expected one home action name lookup")
         val result = method.getInstruction(callIndex + 1)
         val nullCheck = method.getInstruction(callIndex + 2)
         if (result.opcode != Opcode.MOVE_RESULT_OBJECT ||
             result.registersUsed.size != 1 || nullCheck.opcode != Opcode.IF_EQZ ||
             nullCheck.registersUsed.singleOrNull() != result.registersUsed.single()
-        ) throw PatchException("Expected home action name null guard")
+        ) return@execute skip("Expected home action name null guard")
         val register = result.registersUsed.single()
         method.addInstructions(
             callIndex + 2,
