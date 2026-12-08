@@ -66,6 +66,9 @@ final class Win95Skinner {
         ICONS.put("action_bar_left_button", PixelIcon.CREATE);
         ICONS.put("action_bar_inbox_button", PixelIcon.MESSAGES);
         ICONS.put("close_button", PixelIcon.CLOSE);
+        ICONS.put("more_button", PixelIcon.MORE);
+        ICONS.put("overflow_button", PixelIcon.MORE);
+        ICONS.put("feed_more_button", PixelIcon.MORE);
         ICONS.put("story_interstitial_reel_item_exit_button", PixelIcon.CLOSE);
         ICONS.put("feed_tab", PixelIcon.HOME);
         ICONS.put("clips_tab", PixelIcon.REELS);
@@ -82,7 +85,7 @@ final class Win95Skinner {
     /** Photos and videos framed by a sunken edge. */
     private static final Set<String> MEDIA_IDS = new HashSet<>(Arrays.asList(
             "media_group", "carousel_media_group", "row_feed_photo_imageview",
-            "clips_viewer_video_layout", "clips_video_container",
+            "clips_viewer_video_layout", "clips_video_container", "reel_viewer_media_layout",
             // Search and profile grid tiles
             "explore_image_view_item", "image_button", "media_image_button",
             "grid_image_1", "grid_image_2", "grid_image_3"));
@@ -158,6 +161,8 @@ final class Win95Skinner {
         final boolean inTabs;
         final boolean inProfileActions;
         final boolean centered;
+        /** Inside the story viewer: "story", its "header", or its message "composer". */
+        String story;
 
         Where(String actionBar, boolean inTabs, boolean inProfileActions, boolean centered) {
             this.actionBar = actionBar;
@@ -193,6 +198,28 @@ final class Win95Skinner {
             boolean inTabs = where.inTabs;
             boolean inProfileActions = where.inProfileActions;
             boolean centered = where.centered;
+            String story = where.story;
+            if ("reel_viewer_media_container".equals(id) || "reel_viewer_content_layout".equals(id)) {
+                if (story == null) story = "story";
+            } else if ("reel_viewer_header_container".equals(id)) {
+                story = "header";
+                // The mockup's story window: a silver title row above the photo.
+                if (!(view.getBackground() instanceof EtchedDrawable)) {
+                    view.setBackground(new EtchedDrawable(density(view), false));
+                }
+            } else if ("reel_viewer_message_composer_container".equals(id)) {
+                story = "composer";
+                if (!(view.getBackground() instanceof EtchedDrawable)) {
+                    view.setBackground(new EtchedDrawable(density(view), true));
+                }
+            }
+            if ("reel_viewer_progress_bar".equals(id)) blackProgress(view);
+            if ("reels_tray_container".equals(id)
+                    && !(view.getBackground() instanceof EtchedDrawable)) {
+                // Etched rule under the story thumbnails.
+                view.setBackground(new EtchedDrawable(density(view), false));
+            }
+            if ("row_divider".equals(id)) view.setBackgroundColor(Win95.DARK);
 
             // Only the outermost bar gets the panel and its etched bottom rule.
             if (id != null && ACTION_BAR_IDS.contains(id) && actionBar == null) {
@@ -213,6 +240,16 @@ final class Win95Skinner {
                 pixelText((TextView) view);
                 if (id != null && id.startsWith("profile_header_familiar_") && id.endsWith("_value")) {
                     bold((TextView) view);
+                }
+                if ("row_feed_photo_profile_name".equals(id)) bold((TextView) view);
+                if ("header".equals(story) || "composer".equals(story)) {
+                    // White-on-photo text now sits on silver.
+                    TextView text = (TextView) view;
+                    if (text.getCurrentTextColor() != Win95.BLACK) {
+                        text.setTextColor(Win95.BLACK);
+                        text.setHintTextColor(Win95.DARK);
+                        text.setShadowLayer(0, 0, 0, 0);
+                    }
                 }
             }
 
@@ -253,6 +290,13 @@ final class Win95Skinner {
                 }
             } else if ("action_bar_button_back".equals(id) && view instanceof ImageView) {
                 backButton((ImageView) view, actionBar);
+            } else if (story != null && view instanceof ImageView && view.isClickable()
+                    && !SquareAvatar.isAvatar(view) && storyIcon(id) != null) {
+                ImageView image = (ImageView) view;
+                String name = storyIcon(id);
+                if (PixelIcon.LIKE.equals(name) && isLiked(image)) name = PixelIcon.LIKED;
+                icon(image, name);
+                if ("header".equals(story)) bevelButton(view, 4, true);
             } else if (id != null && LIKE_IDS.contains(id)) {
                 ImageView target = iconView(view);
                 if (target != null) icon(target, isLiked(target) ? PixelIcon.LIKED : PixelIcon.LIKE);
@@ -289,7 +333,8 @@ final class Win95Skinner {
             } else if ((actionBar != null || inProfileActions)
                     && view instanceof ImageView && view.isClickable()) {
                 if ("main_feed_action_bar".equals(actionBar)) homeBarIcon((ImageView) view);
-                bevelButton(view, inProfileActions ? 0 : 6);
+                // Small square buttons, like the mockup's "+" box, not full-height slabs.
+                bevelButton(view, inProfileActions ? 0 : 4, !inProfileActions);
             } else if (inTabs && !tabs && view.isClickable()) {
                 bevelButton(view, 2);
             } else if (isVerticalList(cls)) {
@@ -298,6 +343,7 @@ final class Win95Skinner {
 
             if (view instanceof ViewGroup && !(view instanceof Win95Frame.GlyphView)) {
                 Where inner = new Where(actionBar, inTabs, inProfileActions, centered);
+                inner.story = story;
                 ViewGroup group = (ViewGroup) view;
                 for (int i = 0; i < group.getChildCount(); i++) {
                     scan(group.getChildAt(i), depth + 1, inner);
@@ -562,12 +608,41 @@ final class Win95Skinner {
     }
 
     private static void bevelButton(View view, int insetDp) {
+        bevelButton(view, insetDp, false);
+    }
+
+    private static void bevelButton(View view, int insetDp, boolean square) {
         if (view.getBackground() instanceof ButtonBackground) return;
         float density = view.getResources().getDisplayMetrics().density;
         // Instagram tints its button backgrounds, which would wash out the bevel.
         view.setBackgroundTintList(null);
-        view.setBackground(new ButtonBackground(density, Math.round(insetDp * density)));
+        view.setBackground(new ButtonBackground(density, Math.round(insetDp * density), square));
     }
+
+    /** Pixel icon for a story viewer button, or null to leave it as it is. */
+    private static String storyIcon(String id) {
+        if (id == null) return null;
+        if (id.contains("overflow") || id.contains("more")) return PixelIcon.MORE;
+        if (id.contains("close") || id.contains("dismiss") || id.contains("exit")) return PixelIcon.CLOSE;
+        if (id.contains("like")) return PixelIcon.LIKE;
+        if (id.contains("send") || id.contains("share")) return PixelIcon.SHARE;
+        return null;
+    }
+
+    /** The story progress bar is white for photos; inverted, it reads black on silver. */
+    private static void blackProgress(View view) {
+        if (view.getLayerType() == View.LAYER_TYPE_HARDWARE && view.getTag() == TAG_INVERTED) return;
+        android.graphics.Paint paint = new android.graphics.Paint();
+        paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{
+                -1, 0, 0, 0, 255,
+                0, -1, 0, 0, 255,
+                0, 0, -1, 0, 255,
+                0, 0, 0, 1, 0}));
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, paint);
+        view.setTag(TAG_INVERTED);
+    }
+
+    private static final Object TAG_INVERTED = new Object();
 
     private static void sunkenField(View view) {
         if (view.getBackground() instanceof FieldBackground) return;
@@ -578,7 +653,11 @@ final class Win95Skinner {
 
     static final class ButtonBackground extends StateListDrawable {
         ButtonBackground(float density, float inset) {
-            BevelDrawable.addButtonStates(this, density, inset);
+            this(density, inset, false);
+        }
+
+        ButtonBackground(float density, float inset, boolean square) {
+            BevelDrawable.addButtonStates(this, density, inset, square);
         }
 
         // Instagram re-tints its buttons after binding them, which washed the bevel out white.

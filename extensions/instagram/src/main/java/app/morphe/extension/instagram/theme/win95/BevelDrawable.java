@@ -31,6 +31,8 @@ public class BevelDrawable extends Drawable {
     private final int fill;
     private final float px;
     private final float inset;
+    /** Draw the bevel as the largest centered square, like a toolbar icon button. */
+    private boolean square;
     private final Paint paint = new Paint();
     private Paint dither;
 
@@ -48,11 +50,20 @@ public class BevelDrawable extends Drawable {
 
     /** Pressed and selected states sink; never reports padding, so layouts are untouched. */
     public static void addButtonStates(StateListDrawable states, float density, float inset) {
-        states.addState(new int[]{android.R.attr.state_pressed},
-                new BevelDrawable(SUNKEN, Win95.SILVER, density, inset));
-        states.addState(new int[]{android.R.attr.state_selected},
-                new BevelDrawable(LATCHED, Win95.SILVER, density, inset));
-        states.addState(new int[]{}, new BevelDrawable(RAISED, Win95.SILVER, density, inset));
+        addButtonStates(states, density, inset, false);
+    }
+
+    public static void addButtonStates(StateListDrawable states, float density, float inset,
+                                       boolean square) {
+        int[][] stateSets = {
+                {android.R.attr.state_pressed}, {android.R.attr.state_selected}, {}};
+        int[] styles = {SUNKEN, LATCHED, RAISED};
+        for (int i = 0; i < styles.length; i++) {
+            // Square buttons sit on a see-through background so only the box shows.
+            BevelDrawable bevel = new BevelDrawable(styles[i], square ? 0 : Win95.SILVER, density, inset);
+            bevel.square = square;
+            states.addState(stateSets[i], bevel);
+        }
     }
 
     /** Just the border, no fill: drawn over a photo as its foreground to frame it. */
@@ -76,6 +87,16 @@ public class BevelDrawable extends Drawable {
         }
 
         float l = b.left + inset, t = b.top + inset, r = b.right - inset, btm = b.bottom - inset;
+        if (square) {
+            float side = Math.min(r - l, btm - t);
+            float cx = (l + r) / 2f, cy = (t + btm) / 2f;
+            l = cx - side / 2f;
+            r = cx + side / 2f;
+            t = cy - side / 2f;
+            btm = cy + side / 2f;
+            paint.setColor(Win95.SILVER);
+            canvas.drawRect(l, t, r, btm, paint);
+        }
         if (r - l < 4 * px || btm - t < 4 * px) return;
 
         if (style == LATCHED) {
