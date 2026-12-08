@@ -340,6 +340,7 @@ final class Win95Skinner {
                 bevelButton(view, 3);
             } else if (id != null && FOLLOW_BUTTON_IDS.contains(id)) {
                 bevelButton(view, 0);
+                IgdsButtons.clearFill(view);
                 if (view instanceof TextView) {
                     TextView label = (TextView) view;
                     label.setTextColor(Win95.BLACK);
@@ -351,9 +352,14 @@ final class Win95Skinner {
                 }
             } else if (isButton(cls) || looksLikeButton(view)) {
                 bevelButton(view, 0);
+                IgdsButtons.clearFill(view);
                 if (view instanceof TextView) ((TextView) view).setTextColor(Win95.BLACK);
             } else if (view instanceof EditText) {
-                sunkenField(view);
+                View host = fieldHost(view);
+                if (host != view && view.getBackground() instanceof FieldBackground) {
+                    view.setBackground(null);
+                }
+                sunkenField(host);
             } else if ((actionBar != null || inProfileActions)
                     && view instanceof ImageView && view.isClickable()) {
                 if ("main_feed_action_bar".equals(actionBar)) homeBarIcon((ImageView) view);
@@ -671,6 +677,22 @@ final class Win95Skinner {
         // Instagram tints its button backgrounds, which would wash out the bevel.
         view.setBackgroundTintList(null);
         view.setBackground(new ButtonBackground(density, Math.round(insetDp * density), square));
+    }
+
+    /**
+     * The box a text field sits in. Login and form fields put the edit text inside a rounded
+     * box that also holds a floating label; the sunken edge goes on that box so it does not
+     * run through the label.
+     */
+    private static View fieldHost(View edit) {
+        View host = edit;
+        for (int i = 0; i < 2 && host.getParent() instanceof ViewGroup; i++) {
+            View parent = (View) host.getParent();
+            if (parent.getHeight() > edit.getHeight() * 3 || parent.getWidth() > edit.getWidth() * 1.4f) break;
+            host = parent;
+            if (parent.getBackground() != null) return parent;
+        }
+        return edit;
     }
 
     /** Pixel icon for a story viewer button, or null to leave it as it is. */
