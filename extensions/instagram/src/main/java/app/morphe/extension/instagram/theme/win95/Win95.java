@@ -49,6 +49,7 @@ public final class Win95 {
     private static final String KEY_DESKTOP = "desktop";
     private static final String KEY_FULLSCREEN = "fullscreen";
     private static final String KEY_TITLE_BAR = "title_bar";
+    private static final String KEY_SCROLLBARS = "scrollbars";
     private static final String[] TAB_BAR_IDS = {"tab_bar", "bottom_tab_bar"};
 
     private static boolean installed;
@@ -145,6 +146,17 @@ public final class Win95 {
     static void setTitleBar(Activity activity, boolean shown) {
         prefs(activity).edit().putBoolean(KEY_TITLE_BAR, shown).apply();
         refresh(activity);
+    }
+
+    /** Windows-style list scrollbars: off by default, as in the 2000s mockups. */
+    static boolean hasScrollbars(Context context) {
+        return prefs(context).getBoolean(KEY_SCROLLBARS, false);
+    }
+
+    static void setScrollbars(Activity activity, boolean shown) {
+        prefs(activity).edit().putBoolean(KEY_SCROLLBARS, shown).apply();
+        // Lists already skinned keep their bar until Instagram is restarted.
+        activity.recreate();
     }
 
     static boolean isFullscreen(Context context) {

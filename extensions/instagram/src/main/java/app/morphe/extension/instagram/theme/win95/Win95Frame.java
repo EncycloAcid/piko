@@ -301,6 +301,9 @@ public final class Win95Frame extends LinearLayout {
                     menu.item("Refresh", true, false, activity::recreate);
                     break;
                 case "Options":
+                    menu.item("Scrollbars", true, Win95.hasScrollbars(activity),
+                            () -> Win95.setScrollbars(activity, !Win95.hasScrollbars(activity)));
+                    menu.separator();
                     int current = Win95.desktopIndex(activity);
                     for (int i = 0; i < Win95.DESKTOP_NAMES.length; i++) {
                         int index = i;

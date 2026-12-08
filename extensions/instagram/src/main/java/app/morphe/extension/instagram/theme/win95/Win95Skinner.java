@@ -367,7 +367,7 @@ final class Win95Skinner {
                 bevelButton(view, inProfileActions ? 0 : 4, !inProfileActions);
             } else if (inTabs && !tabs && view.isClickable()) {
                 bevelButton(view, 2);
-            } else if (isVerticalList(cls)) {
+            } else if (isVerticalList(cls) && Win95.hasScrollbars(view.getContext())) {
                 Win95Scrollbars.skinIfScrollable(view);
             }
 
