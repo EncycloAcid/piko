@@ -9,8 +9,12 @@ package app.crimera.patches.instagram.misc.theme.win95
 import app.crimera.patches.instagram.misc.extension.hooks.instagramInitHook
 import app.crimera.patches.instagram.misc.extension.sharedExtensionPatch
 import app.crimera.patches.instagram.utils.Constants.COMPATIBILITY_INSTAGRAM
+import app.crimera.patches.instagram.misc.theme.CurrentSystemUiModeFingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.bytecodePatch
@@ -18,6 +22,8 @@ import app.morphe.patcher.patch.resourcePatch
 import app.morphe.util.indexOfFirstInstruction
 import app.morphe.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import java.util.logging.Logger
 import org.w3c.dom.Element
 
 private const val WIN95_DESCRIPTOR = "Lapp/morphe/extension/instagram/theme/win95/Win95;"
@@ -100,6 +106,35 @@ private fun ResourcePatchContext.applyWin95Colors(): Int {
     return changed
 }
 
+/**
+ * With Instagram's dark mode set to "System default", make it follow light mode. Skipped with
+ * a warning if the method is not found; Instagram's own setting still works then.
+ */
+private fun BytecodePatchContext.forceLightSystemMode() {
+    val logger = Logger.getLogger("Win95ThemePatch")
+    val method =
+        CurrentSystemUiModeFingerprint.matchAll(0..Int.MAX_VALUE).singleOrNull()?.method
+            ?: return logger.warning("System ui mode method not found; not forcing light mode")
+    val returns =
+        method.instructions.mapIndexedNotNull { index, instruction ->
+            if (instruction.opcode == Opcode.RETURN) index else null
+        }
+    val returnIndex =
+        returns.singleOrNull()
+            ?: return logger.warning("System ui mode method has ${returns.size} returns; not forcing light mode")
+    val register = (method.getInstruction(returnIndex) as? OneRegisterInstruction)?.registerA
+    if (register == null || register !in 0..0xf) {
+        return logger.warning("Unexpected system ui mode return register; not forcing light mode")
+    }
+    method.addInstructions(
+        returnIndex,
+        """
+        invoke-static {v$register}, $WIN95_DESCRIPTOR->forceLightNightMask(I)I
+        move-result v$register
+        """.trimIndent(),
+    )
+}
+
 @Suppress("unused")
 val win95ThemePatch =
     bytecodePatch(
@@ -129,5 +164,7 @@ val win95ThemePatch =
                     "invoke-static {v$contextRegister}, $WIN95_DESCRIPTOR->install(Landroid/content/Context;)V",
                 )
             }
+
+            forceLightSystemMode()
         }
     }

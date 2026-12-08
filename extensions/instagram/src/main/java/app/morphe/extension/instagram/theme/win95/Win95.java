@@ -71,6 +71,14 @@ public final class Win95 {
         }
     }
 
+    /**
+     * Replaces Instagram's cached system night mask, so "System default" always means light:
+     * the silver Windows 95 palette is a light theme.
+     */
+    public static int forceLightNightMask(int ignored) {
+        return android.content.res.Configuration.UI_MODE_NIGHT_NO;
+    }
+
     // region preferences
 
     static SharedPreferences prefs(Context context) {
@@ -127,6 +135,8 @@ public final class Win95 {
                     attach(activity);
                     applySystemBars(activity);
                     styleTabBar(activity);
+                    Win95Scrollbars.watch(activity);
+                    maybeGreet(activity);
                 }
 
                 @Override
@@ -230,6 +240,29 @@ public final class Win95 {
             }
         } catch (Exception ex) {
             Logger.printException(() -> "Win95 system bars failed: ", ex);
+        }
+    }
+
+    // endregion
+
+    // region welcome box
+
+    private static final String KEY_LAST_GREETING_DAY = "last_greeting_day";
+
+    /** The mockup's "Congratulation!" box, once a day on the first screen with the window. */
+    private static void maybeGreet(Activity activity) {
+        try {
+            View content = activity.findViewById(android.R.id.content);
+            if (content == null || !(content.getParent() instanceof Win95Frame)) return;
+            long today = System.currentTimeMillis() / 86_400_000L;
+            SharedPreferences prefs = prefs(activity);
+            if (prefs.getLong(KEY_LAST_GREETING_DAY, -1) == today) return;
+            prefs.edit().putLong(KEY_LAST_GREETING_DAY, today).apply();
+            content.postDelayed(() -> Win95Dialog.show(activity, "Congratulation!",
+                    "Welcome back to " + Win95Frame.windowTitle(activity) + "!\nYour feed is ready.",
+                    new String[]{"OK", "Cancel"}, null), 1200);
+        } catch (Exception ex) {
+            Logger.printException(() -> "Win95 greeting failed: ", ex);
         }
     }
 

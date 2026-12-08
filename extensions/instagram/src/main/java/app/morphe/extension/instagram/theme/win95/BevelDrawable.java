@@ -6,11 +6,14 @@
 
 package app.morphe.extension.instagram.theme.win95;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.StateListDrawable;
 
@@ -29,6 +32,7 @@ public class BevelDrawable extends Drawable {
     private final float px;
     private final float inset;
     private final Paint paint = new Paint();
+    private Paint dither;
 
     public BevelDrawable(int style, int fill, float density) {
         this(style, fill, density, 0f);
@@ -68,14 +72,8 @@ public class BevelDrawable extends Drawable {
         if (r - l < 4 * px || btm - t < 4 * px) return;
 
         if (style == LATCHED) {
-            paint.setColor(Win95.WHITE);
-            float cell = px;
-            for (float y = t + 2 * px; y < btm - 2 * px; y += cell) {
-                int row = (int) ((y - t) / cell);
-                for (float x = l + 2 * px + (row % 2) * cell; x < r - 2 * px; x += 2 * cell) {
-                    canvas.drawRect(x, y, x + cell, y + cell, paint);
-                }
-            }
+            if (dither == null) dither = ditherPaint(px);
+            canvas.drawRect(l + 2 * px, t + 2 * px, r - 2 * px, btm - 2 * px, dither);
         }
 
         boolean raised = style == RAISED;
@@ -95,6 +93,21 @@ public class BevelDrawable extends Drawable {
         paint.setColor(dark);
         c.drawRect(l, b - px, r, b, paint);
         c.drawRect(r - px, t, r, b, paint);
+    }
+
+    /** Silver and white checkerboard, one cell per device-independent pixel, as a tiled shader. */
+    public static Paint ditherPaint(float density) {
+        int cell = Math.max(1, Math.round(density));
+        Bitmap tile = Bitmap.createBitmap(cell * 2, cell * 2, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(tile);
+        c.drawColor(Win95.SILVER);
+        Paint white = new Paint();
+        white.setColor(Win95.WHITE);
+        c.drawRect(0, 0, cell, cell, white);
+        c.drawRect(cell, cell, cell * 2, cell * 2, white);
+        Paint paint = new Paint();
+        paint.setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        return paint;
     }
 
     @Override

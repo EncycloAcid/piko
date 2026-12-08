@@ -11,7 +11,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -69,6 +68,9 @@ public final class Win95Frame extends LinearLayout {
         header.addView(window, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        // Draw above the content, which overlaps the header by the status bar height.
+        header.setOutlineProvider(null);
+        header.setTranslationZ(1f);
         refresh();
     }
 
@@ -87,30 +89,30 @@ public final class Win95Frame extends LinearLayout {
 
     // region insets
 
+    /**
+     * Instagram pads its own content by the status bar height, reading the root insets rather
+     * than the ones it is handed. So the header takes the status bar area, and the content is
+     * pulled up by the same amount to tuck that padding under the header.
+     */
     @Override
     @SuppressWarnings("deprecation")
     public WindowInsets dispatchApplyWindowInsets(WindowInsets insets) {
         int top;
-        WindowInsets forContent;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            int types = WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()
-                    | WindowInsets.Type.captionBar();
-            top = insets.getInsets(types).top;
-            WindowInsets.Builder builder = new WindowInsets.Builder(insets);
-            builder.setInsets(WindowInsets.Type.statusBars(), Insets.NONE);
-            builder.setInsets(WindowInsets.Type.captionBar(), Insets.NONE);
-            Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
-            builder.setInsets(WindowInsets.Type.displayCutout(),
-                    Insets.of(cutout.left, 0, cutout.right, cutout.bottom));
-            forContent = builder.build();
+            top = insets.getInsets(WindowInsets.Type.statusBars()
+                    | WindowInsets.Type.displayCutout()).top;
         } else {
             top = insets.getSystemWindowInsetTop();
-            forContent = insets.replaceSystemWindowInsets(
-                    insets.getSystemWindowInsetLeft(), 0,
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
         }
         header.setPadding(0, top, 0, 0);
-        if (content != null) content.dispatchApplyWindowInsets(forContent);
+        if (content != null) {
+            LayoutParams params = (LayoutParams) content.getLayoutParams();
+            if (params.topMargin != -top) {
+                params.topMargin = -top;
+                content.setLayoutParams(params);
+            }
+            content.dispatchApplyWindowInsets(insets);
+        }
         return insets;
     }
 
