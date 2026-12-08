@@ -163,6 +163,8 @@ final class Win95Skinner {
         final boolean centered;
         /** Inside the story viewer: "story", its "header", or its message "composer". */
         String story;
+        /** Inside the story thumbnails at the top of the feed. */
+        boolean tray;
 
         Where(String actionBar, boolean inTabs, boolean inProfileActions, boolean centered) {
             this.actionBar = actionBar;
@@ -180,6 +182,18 @@ final class Win95Skinner {
             "action_bar_textview_title_container", "action_bar_large_title", "action_bar_title",
             "action_bar_textview_title", "action_bar_title_textview", "action_bar_title_view",
             "igds_action_bar_title", "title_logo", "action_bar_nav_logo", "wordmark_logo"));
+
+    /** Bottom sheets and action sheets: raised silver windows. */
+    private static final Set<String> SHEET_IDS = new HashSet<>(Arrays.asList(
+            "bottom_sheet_container", "bottom_sheet_container_view", "action_sheet_container"));
+
+    /** Sheet titles shown as navy title bars. */
+    private static final Set<String> SHEET_TITLE_IDS = new HashSet<>(Arrays.asList(
+            "bottom_sheet_header_title", "action_sheet_header_text_view"));
+
+    /** Magnifying glasses in search fields. */
+    private static final Set<String> SEARCH_GLYPH_IDS = new HashSet<>(Arrays.asList(
+            "search_bar_glyph", "search_icon", "search_mag_icon", "row_search_icon"));
 
     private static final Set<String> TAB_IDS = new HashSet<>(Arrays.asList(
             "feed_tab", "clips_tab", "direct_tab", "search_tab", "profile_tab", "creation_tab",
@@ -199,6 +213,18 @@ final class Win95Skinner {
             boolean inProfileActions = where.inProfileActions;
             boolean centered = where.centered;
             String story = where.story;
+            boolean tray = where.tray || "reels_tray_container".equals(id);
+            if (id != null && SHEET_IDS.contains(id) && !(view.getBackground() instanceof BevelDrawable)) {
+                // Sheets and menus become raised windows.
+                view.setBackgroundTintList(null);
+                view.setBackground(new BevelDrawable(BevelDrawable.RAISED, Win95.SILVER, density(view)));
+            }
+            if (id != null && SHEET_TITLE_IDS.contains(id) && view instanceof TextView) {
+                titleBar((TextView) view);
+            }
+            if (id != null && SEARCH_GLYPH_IDS.contains(id) && view instanceof ImageView) {
+                icon((ImageView) view, PixelIcon.SEARCH);
+            }
             if ("reel_viewer_media_container".equals(id) || "reel_viewer_content_layout".equals(id)) {
                 if (story == null) story = "story";
             } else if ("reel_viewer_header_container".equals(id)) {
@@ -260,7 +286,7 @@ final class Win95Skinner {
             }
 
             if (SquareAvatar.isAvatar(view)) {
-                squareAvatar((ImageView) view);
+                squareAvatar((ImageView) view, tray);
             }
             if (("gradient_spinner".equals(id) || cls.endsWith(".GradientSpinner"))
                     && view.getAlpha() != 0f) {
@@ -344,6 +370,7 @@ final class Win95Skinner {
             if (view instanceof ViewGroup && !(view instanceof Win95Frame.GlyphView)) {
                 Where inner = new Where(actionBar, inTabs, inProfileActions, centered);
                 inner.story = story;
+                inner.tray = tray;
                 ViewGroup group = (ViewGroup) view;
                 for (int i = 0; i < group.getChildCount(); i++) {
                     scan(group.getChildAt(i), depth + 1, inner);
@@ -546,12 +573,26 @@ final class Win95Skinner {
         view.setImageTintList(null);
     }
 
-    private static void squareAvatar(ImageView view) {
+    /** Square, framed: raised like a photo card in the story tray, sunken elsewhere. */
+    private static void squareAvatar(ImageView view, boolean raised) {
         SquareAvatar.apply(view);
         float density = density(view);
         if (view.getWidth() >= 28 * density && !(view.getForeground() instanceof BevelDrawable)) {
-            view.setForeground(BevelDrawable.frame(BevelDrawable.SUNKEN, density));
+            view.setForeground(BevelDrawable.frame(
+                    raised ? BevelDrawable.RAISED : BevelDrawable.SUNKEN, density));
         }
+    }
+
+    /** A sheet's title as a navy title bar with white bold text. */
+    private static void titleBar(TextView title) {
+        if (title.getBackground() instanceof android.graphics.drawable.GradientDrawable) return;
+        title.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Win95.NAVY, Win95.TITLE_GRADIENT_END}));
+        title.setTextColor(Win95.WHITE);
+        bold(title);
+        int pad = Math.round(6 * density(title));
+        title.setPadding(pad, pad / 2, pad, pad / 2);
     }
 
     /** A bevel drawn over the view's edges, without changing its size. */
