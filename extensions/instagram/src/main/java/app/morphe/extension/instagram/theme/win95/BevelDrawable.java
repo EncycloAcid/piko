@@ -55,6 +55,11 @@ public class BevelDrawable extends Drawable {
         states.addState(new int[]{}, new BevelDrawable(RAISED, Win95.SILVER, density, inset));
     }
 
+    /** Just the border, no fill: drawn over a photo as its foreground to frame it. */
+    public static BevelDrawable frame(int style, float density) {
+        return new BevelDrawable(style, 0, density);
+    }
+
     public static StateListDrawable button(float density) {
         StateListDrawable states = new StateListDrawable();
         addButtonStates(states, density, 0f);
@@ -65,8 +70,10 @@ public class BevelDrawable extends Drawable {
     public void draw(Canvas canvas) {
         Rect b = getBounds();
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(fill);
-        canvas.drawRect(b, paint);
+        if ((fill >>> 24) != 0) {
+            paint.setColor(fill);
+            canvas.drawRect(b, paint);
+        }
 
         float l = b.left + inset, t = b.top + inset, r = b.right - inset, btm = b.bottom - inset;
         if (r - l < 4 * px || btm - t < 4 * px) return;
@@ -128,6 +135,6 @@ public class BevelDrawable extends Drawable {
 
     @Override
     public int getOpacity() {
-        return PixelFormat.OPAQUE;
+        return (fill >>> 24) == 0xFF ? PixelFormat.OPAQUE : PixelFormat.TRANSLUCENT;
     }
 }

@@ -8,6 +8,7 @@ package app.morphe.extension.instagram.theme.win95;
 
 import android.app.Activity;
 import android.content.res.Resources;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.SystemClock;
 import android.view.View;
@@ -42,7 +43,49 @@ final class Win95Skinner {
 
     /** Top bars whose icon buttons become beveled "Back" / "Reload" style buttons. */
     private static final Set<String> ACTION_BAR_IDS = new HashSet<>(Arrays.asList(
-            "action_bar", "action_bar_container"));
+            "action_bar", "action_bar_container", "main_feed_action_bar", "profile_action_bar",
+            "direct_thread_header"));
+
+    /** Instagram's wordmark in the home top bar: becomes "Instagram" in the pixel font. */
+    private static final Set<String> LOGO_IDS = new HashSet<>(Arrays.asList(
+            "title_logo", "action_bar_nav_logo", "wordmark_logo", "logo"));
+
+    /** Buttons that get a pixel icon, by view id. */
+    private static final Map<String, String> ICONS = new java.util.HashMap<>();
+
+    static {
+        ICONS.put("row_feed_button_comment", PixelIcon.COMMENT);
+        ICONS.put("row_feed_button_share", PixelIcon.SHARE);
+        ICONS.put("row_feed_button_repost", PixelIcon.REPOST);
+        ICONS.put("row_feed_button_options", PixelIcon.MORE);
+        ICONS.put("clips_ufi_comments_button", PixelIcon.COMMENT);
+        ICONS.put("clips_ufi_share_button", PixelIcon.SHARE);
+        ICONS.put("clips_ufi_more_button", PixelIcon.MORE);
+        ICONS.put("clips_repost_button", PixelIcon.REPOST);
+        ICONS.put("creation_button", PixelIcon.CREATE);
+        ICONS.put("action_bar_left_button", PixelIcon.CREATE);
+        ICONS.put("action_bar_inbox_button", PixelIcon.MESSAGES);
+        ICONS.put("feed_tab", PixelIcon.HOME);
+        ICONS.put("clips_tab", PixelIcon.REELS);
+        ICONS.put("direct_tab", PixelIcon.MESSAGES);
+        ICONS.put("search_tab", PixelIcon.SEARCH);
+        ICONS.put("creation_tab", PixelIcon.CREATE);
+        ICONS.put("news_tab", PixelIcon.ACTIVITY);
+    }
+
+    /** Like buttons: a thumbs-up that turns red once liked. */
+    private static final Set<String> LIKE_IDS = new HashSet<>(Arrays.asList(
+            "row_feed_button_like", "clips_ufi_like_button"));
+
+    /** Photos and videos framed by a sunken edge. */
+    private static final Set<String> MEDIA_IDS = new HashSet<>(Arrays.asList(
+            "media_group", "carousel_media_group", "row_feed_photo_imageview"));
+
+    /** Message and comment boxes that become white sunken fields. */
+    private static final Set<String> FIELD_IDS = new HashSet<>(Arrays.asList(
+            "reel_viewer_message_composer", "comment_composer_text_parent",
+            "row_thread_composer_edittext", "action_bar_search_edit_text", "row_search_edit_text",
+            "search_bar_container"));
 
     private static final Set<View> watchedRoots = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Map<View, Long> lastScan = new WeakHashMap<>();
@@ -98,7 +141,12 @@ final class Win95Skinner {
     private static final Set<String> TITLE_IDS = new HashSet<>(Arrays.asList(
             "action_bar_title_and_icons", "action_bar_title_layout", "action_bar_new_title_container",
             "action_bar_textview_title_container", "action_bar_large_title", "action_bar_title",
-            "action_bar_textview_title", "action_bar_title_textview"));
+            "action_bar_textview_title", "action_bar_title_textview", "action_bar_title_view",
+            "igds_action_bar_title", "title_logo", "action_bar_nav_logo", "wordmark_logo"));
+
+    private static final Set<String> TAB_IDS = new HashSet<>(Arrays.asList(
+            "feed_tab", "clips_tab", "direct_tab", "search_tab", "profile_tab", "creation_tab",
+            "news_tab"));
 
     private static final Set<String> FOLLOW_BUTTON_IDS = new HashSet<>(Arrays.asList(
             "profile_header_follow_button", "profile_header_user_action_follow_button"));
@@ -130,6 +178,9 @@ final class Win95Skinner {
 
             if (view instanceof TextView) {
                 pixelText((TextView) view);
+                if (id != null && id.startsWith("profile_header_familiar_") && id.endsWith("_value")) {
+                    bold((TextView) view);
+                }
             }
 
             // Titles sit centered in the top bar, in bold, like "Video" and the username in the mockup.
@@ -138,8 +189,42 @@ final class Win95Skinner {
                 centered = true;
             }
 
-            if ("action_bar_button_back".equals(id) && view instanceof ImageView) {
-                backButton((ImageView) view);
+            if (SquareAvatar.isAvatar(view)) {
+                squareAvatar((ImageView) view);
+            }
+            if ("gradient_spinner".equals(id) && view.getAlpha() != 0f) {
+                // The story ring: the square frame marks stories instead.
+                view.setAlpha(0f);
+            }
+            if (id != null && MEDIA_IDS.contains(id)) {
+                frame(view, BevelDrawable.SUNKEN);
+            }
+            if (id != null && LOGO_IDS.contains(id) && view instanceof ImageView) {
+                wordmark((ImageView) view);
+            }
+
+            String tab = tabOf(view, id);
+            if (tab != null) {
+                if (ICONS.containsKey(tab) && view instanceof ImageView) {
+                    icon((ImageView) view, ICONS.get(tab));
+                }
+            } else if ("action_bar_button_back".equals(id) && view instanceof ImageView) {
+                backButton((ImageView) view, actionBar);
+            } else if (id != null && LIKE_IDS.contains(id)) {
+                ImageView target = iconView(view);
+                if (target != null) icon(target, isLiked(target) ? PixelIcon.LIKED : PixelIcon.LIKE);
+                if (id.startsWith("row_feed")) bevelButton(view, 2);
+            } else if (id != null && ICONS.containsKey(id)) {
+                ImageView target = iconView(view);
+                if (target != null) icon(target, ICONS.get(id));
+                if (id.startsWith("row_feed") || actionBar != null) {
+                    bevelButton(view, id.startsWith("row_feed_button_options") ? 4 : 2);
+                }
+            } else if ("row_feed_button_save".equals(id)) {
+                // Plain bookmark, no button edge, like the mockup.
+                if (view.getBackground() instanceof ButtonBackground) view.setBackground(null);
+            } else if (id != null && FIELD_IDS.contains(id)) {
+                sunkenField(view);
             } else if (id != null && POST_BUTTON_IDS.contains(id)) {
                 bevelButton(view, 3);
             } else if (id != null && FOLLOW_BUTTON_IDS.contains(id)) {
@@ -203,20 +288,160 @@ final class Win95Skinner {
         if (Math.abs(title.getTranslationX() - shift) > 1f) title.setTranslationX(shift);
         if (title instanceof TextView) {
             TextView text = (TextView) title;
-            android.graphics.Typeface face = text.getTypeface();
-            if (face == null || !face.isBold()) {
-                text.setTypeface(face, android.graphics.Typeface.BOLD);
+            bold(text);
+            float max = 18 * text.getResources().getDisplayMetrics().scaledDensity;
+            if (text.getTextSize() > max) {
+                text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, max);
             }
         }
     }
 
-    /** The back arrow becomes a beveled "Back" button, like the mockup's toolbar. */
-    private static void backButton(ImageView view) {
-        if (view.getDrawable() instanceof LabelDrawable) return;
+    private static void bold(TextView text) {
+        android.graphics.Typeface face = text.getTypeface();
+        if (face == null || !face.isBold()) {
+            text.setTypeface(face, android.graphics.Typeface.BOLD);
+        }
+    }
+
+    private static final Map<View, Drawable> originalBack = new WeakHashMap<>();
+
+    /**
+     * The back arrow becomes a beveled "Back" button, like the mockup's toolbar. Some top bars
+     * place their title from the arrow's width; if the button ends up away from the left
+     * edge, the arrow comes back.
+     */
+    private static void backButton(ImageView view, String actionBar) {
+        if (view.getDrawable() instanceof LabelDrawable) {
+            View bar = barOf(view);
+            if (bar != null && bar.getWidth() > 0 && view.getWidth() > 0) {
+                int[] barPos = new int[2];
+                int[] pos = new int[2];
+                bar.getLocationInWindow(barPos);
+                view.getLocationInWindow(pos);
+                if (pos[0] - barPos[0] > bar.getWidth() / 4) {
+                    Drawable original = originalBack.get(view);
+                    view.setImageDrawable(original);
+                    view.setTag(TAG_NO_LABEL);
+                }
+            }
+            return;
+        }
+        if (TAG_NO_LABEL.equals(view.getTag()) || "direct_thread_header".equals(actionBar)) {
+            bevelButton(view, 4);
+            return;
+        }
+        originalBack.put(view, view.getDrawable());
         view.setImageDrawable(new LabelDrawable("Back", density(view)));
         view.setScaleType(ImageView.ScaleType.CENTER);
         bevelButton(view, 4);
         view.setImageTintList(null);
+    }
+
+    private static final String TAG_NO_LABEL = "piko_win95_no_label";
+
+    private static View barOf(View view) {
+        View bar = view;
+        while (bar.getParent() instanceof View) {
+            bar = (View) bar.getParent();
+            String name = idName(bar);
+            if (name != null && ACTION_BAR_IDS.contains(name)) return bar;
+        }
+        return null;
+    }
+
+    /** The tab a bottom-bar icon belongs to, or null if the view is not a tab icon. */
+    private static String tabOf(View view, String id) {
+        if (!(view instanceof ImageView)) return null;
+        if (id != null && !"tab_icon".equals(id) && !"tab_icon_in_new".equals(id)) {
+            return TAB_IDS.contains(id) ? id : null;
+        }
+        View parent = view;
+        for (int i = 0; i < 4 && parent.getParent() instanceof View; i++) {
+            parent = (View) parent.getParent();
+            String name = idName(parent);
+            if (name != null && TAB_IDS.contains(name)) return name;
+        }
+        return null;
+    }
+
+    /** The image inside a button, or the button itself if it is an image. */
+    private static ImageView iconView(View view) {
+        if (view instanceof ImageView) return (ImageView) view;
+        if (!(view instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof ImageView && child.getVisibility() == View.VISIBLE) {
+                return (ImageView) child;
+            }
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            ImageView inner = iconView(group.getChildAt(i));
+            if (inner != null) return inner;
+        }
+        return null;
+    }
+
+    private static void icon(ImageView view, String name) {
+        Drawable current = view.getDrawable();
+        if (current instanceof PixelIcon && ((PixelIcon) current).name.equals(name)) return;
+        view.setImageDrawable(new PixelIcon(name, density(view)));
+        view.setImageTintList(null);
+        view.setColorFilter(null);
+    }
+
+    /**
+     * Instagram swaps in a red heart once a post is liked. Rather than depend on its code,
+     * the icon it set is drawn small and checked for red.
+     */
+    private static boolean isLiked(ImageView view) {
+        Drawable drawable = view.getDrawable();
+        if (drawable == null) return false;
+        if (drawable instanceof PixelIcon) return PixelIcon.LIKED.equals(((PixelIcon) drawable).name);
+        try {
+            int size = 24;
+            android.graphics.Bitmap probe = android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(probe);
+            android.graphics.Rect saved = new android.graphics.Rect(drawable.getBounds());
+            drawable.setBounds(0, 0, size, size);
+            drawable.draw(canvas);
+            drawable.setBounds(saved);
+            int red = 0;
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    int c = probe.getPixel(x, y);
+                    if ((c >>> 24) > 128 && ((c >> 16) & 0xFF) > 180
+                            && ((c >> 8) & 0xFF) < 110 && (c & 0xFF) < 130) red++;
+                }
+            }
+            probe.recycle();
+            return red > 12;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    /** "Instagram" in bold pixel type in place of the wordmark. */
+    private static void wordmark(ImageView view) {
+        if (view.getDrawable() instanceof LabelDrawable) return;
+        view.setImageDrawable(new LabelDrawable("Instagram", density(view), 22, true));
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setImageTintList(null);
+    }
+
+    private static void squareAvatar(ImageView view) {
+        SquareAvatar.apply(view);
+        float density = density(view);
+        if (view.getWidth() >= 28 * density && !(view.getForeground() instanceof BevelDrawable)) {
+            view.setForeground(BevelDrawable.frame(BevelDrawable.SUNKEN, density));
+        }
+    }
+
+    /** A bevel drawn over the view's edges, without changing its size. */
+    private static void frame(View view, int style) {
+        if (view.getForeground() instanceof BevelDrawable) return;
+        view.setForeground(BevelDrawable.frame(style, density(view)));
     }
 
     private static String idName(View view) {
@@ -269,12 +494,15 @@ final class Win95Skinner {
     private static void bevelButton(View view, int insetDp) {
         if (view.getBackground() instanceof ButtonBackground) return;
         float density = view.getResources().getDisplayMetrics().density;
+        // Instagram tints its button backgrounds, which would wash out the bevel.
+        view.setBackgroundTintList(null);
         view.setBackground(new ButtonBackground(density, Math.round(insetDp * density)));
     }
 
     private static void sunkenField(View view) {
         if (view.getBackground() instanceof FieldBackground) return;
         float density = view.getResources().getDisplayMetrics().density;
+        view.setBackgroundTintList(null);
         view.setBackground(new FieldBackground(density));
     }
 

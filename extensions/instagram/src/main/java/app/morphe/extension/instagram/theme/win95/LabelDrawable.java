@@ -21,10 +21,14 @@ public class LabelDrawable extends Drawable {
     private final int height;
 
     public LabelDrawable(String text, float density) {
+        this(text, density, 14, false);
+    }
+
+    public LabelDrawable(String text, float density, float sizeDp, boolean bold) {
         this.text = text;
         paint.setColor(Win95.BLACK);
-        paint.setTextSize(14 * density);
-        paint.setTypeface(Win95Frame.FONT);
+        paint.setTextSize(sizeDp * density);
+        paint.setTypeface(bold ? Win95Frame.FONT_BOLD : Win95Frame.FONT);
         paint.setTextAlign(Paint.Align.CENTER);
         width = Math.round(paint.measureText(text));
         height = Math.round(paint.getFontSpacing());
@@ -35,7 +39,15 @@ public class LabelDrawable extends Drawable {
         Rect b = getBounds();
         Paint.FontMetrics m = paint.getFontMetrics();
         float baseline = b.exactCenterY() - (m.ascent + m.descent) / 2f;
+        // Shrinks to fit a view narrower than the text instead of cutting it off.
+        boolean shrink = width > b.width() && b.width() > 0;
+        if (shrink) {
+            canvas.save();
+            float scale = b.width() / (float) width;
+            canvas.scale(scale, scale, b.exactCenterX(), b.exactCenterY());
+        }
         canvas.drawText(text, b.exactCenterX(), baseline, paint);
+        if (shrink) canvas.restore();
     }
 
     @Override

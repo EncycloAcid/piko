@@ -46,6 +46,8 @@ public final class Win95Frame extends LinearLayout {
     private final float density;
     private final LinearLayout header;
     private View content;
+    private final View window;
+    private final BevelDrawable edgeBevel;
     private PopupWindow openMenu;
     /** Status bar height that Instagram pads its content by; hidden under the header. */
     private int overlap;
@@ -61,6 +63,7 @@ public final class Win95Frame extends LinearLayout {
         header.setOrientation(VERTICAL);
 
         LinearLayout window = new LinearLayout(activity);
+        this.window = window;
         window.setOrientation(VERTICAL);
         window.setBackground(new BevelDrawable(BevelDrawable.RAISED, Win95.SILVER, density));
         int border = dp(3);
@@ -73,7 +76,30 @@ public final class Win95Frame extends LinearLayout {
         // Draw above the content, which overlaps the header by the status bar height.
         header.setOutlineProvider(null);
         header.setTranslationZ(1f);
+        // Holding the desktop strip shows or hides the classic title and menu bars.
+        header.setOnLongClickListener(v -> {
+            Win95.setTitleBar(activity, !Win95.hasTitleBar(activity));
+            return true;
+        });
+
+        edgeBevel = BevelDrawable.frame(BevelDrawable.RAISED, density);
+        setBackgroundColor(Win95.SILVER);
+        setWillNotDraw(false);
         refresh();
+    }
+
+    /** Width of the window's raised outer edge around Instagram's content. */
+    private int borderWidth() {
+        return window.getVisibility() == VISIBLE ? 0 : dp(3);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (borderWidth() == 0) return;
+        // Over everything, so the frame stays crisp above Instagram's content edges.
+        edgeBevel.setBounds(0, header.getMeasuredHeight(), getWidth(), getHeight());
+        edgeBevel.draw(canvas);
     }
 
     void setContent(View view) {
@@ -83,6 +109,12 @@ public final class Win95Frame extends LinearLayout {
 
     void refresh() {
         header.setBackgroundColor(Win95.desktopColor(activity));
+        int visibility = Win95.hasTitleBar(activity) ? VISIBLE : GONE;
+        if (window.getVisibility() != visibility) {
+            window.setVisibility(visibility);
+            requestLayout();
+            invalidate();
+        }
     }
 
     int dp(float value) {
@@ -127,8 +159,10 @@ public final class Win95Frame extends LinearLayout {
         header.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
         if (content != null) {
-            int contentHeight = Math.max(0, height - contentTop());
-            content.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            int edge = borderWidth();
+            int contentHeight = Math.max(0, height - contentTop() - 2 * edge);
+            content.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - 2 * edge),
+                            MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(width, height);
@@ -139,8 +173,9 @@ public final class Win95Frame extends LinearLayout {
         int width = r - l;
         header.layout(0, 0, width, header.getMeasuredHeight());
         if (content != null) {
-            int top = contentTop();
-            content.layout(0, top, width, top + content.getMeasuredHeight());
+            int edge = borderWidth();
+            int top = contentTop() + edge;
+            content.layout(edge, top, width - edge, top + content.getMeasuredHeight());
         }
     }
 

@@ -48,6 +48,7 @@ public final class Win95 {
     private static final String PREFS = "piko_win95";
     private static final String KEY_DESKTOP = "desktop";
     private static final String KEY_FULLSCREEN = "fullscreen";
+    private static final String KEY_TITLE_BAR = "title_bar";
     private static final String[] TAB_BAR_IDS = {"tab_bar", "bottom_tab_bar"};
 
     private static boolean installed;
@@ -133,6 +134,16 @@ public final class Win95 {
 
     static void setDesktop(Activity activity, int index) {
         prefs(activity).edit().putInt(KEY_DESKTOP, index).apply();
+        refresh(activity);
+    }
+
+    /** The navy "Instagram.exe" title bar and menu bar; off by default, like the 2000s mockups. */
+    static boolean hasTitleBar(Context context) {
+        return prefs(context).getBoolean(KEY_TITLE_BAR, false);
+    }
+
+    static void setTitleBar(Activity activity, boolean shown) {
+        prefs(activity).edit().putBoolean(KEY_TITLE_BAR, shown).apply();
         refresh(activity);
     }
 
