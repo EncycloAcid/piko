@@ -135,7 +135,7 @@ public final class Win95 {
                     attach(activity);
                     applySystemBars(activity);
                     styleTabBar(activity);
-                    Win95Scrollbars.watch(activity);
+                    Win95Skinner.watch(activity);
                     maybeGreet(activity);
                 }
 
