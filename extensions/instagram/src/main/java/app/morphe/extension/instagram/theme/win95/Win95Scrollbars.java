@@ -39,7 +39,8 @@ final class Win95Scrollbars {
         try {
             float density = view.getResources().getDisplayMetrics().density;
             view.setVerticalScrollBarEnabled(true);
-            view.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+            // Beside the content, like the mockup, instead of covering its right edge.
+            view.setScrollBarStyle(View.SCROLLBARS_INSIDE_INSET);
             view.setScrollbarFadingEnabled(false);
             view.setScrollBarSize(Math.round(14 * density));
             view.setVerticalScrollbarThumbDrawable(

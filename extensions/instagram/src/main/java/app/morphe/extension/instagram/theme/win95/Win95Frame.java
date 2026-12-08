@@ -47,6 +47,8 @@ public final class Win95Frame extends LinearLayout {
     private final LinearLayout header;
     private View content;
     private PopupWindow openMenu;
+    /** Status bar height that Instagram pads its content by; hidden under the header. */
+    private int overlap;
 
     public Win95Frame(Activity activity) {
         super(activity);
@@ -105,15 +107,45 @@ public final class Win95Frame extends LinearLayout {
             top = insets.getSystemWindowInsetTop();
         }
         header.setPadding(0, top, 0, 0);
-        if (content != null) {
-            LayoutParams params = (LayoutParams) content.getLayoutParams();
-            if (params.topMargin != -top) {
-                params.topMargin = -top;
-                content.setLayoutParams(params);
-            }
-            content.dispatchApplyWindowInsets(insets);
+        if (top != overlap) {
+            overlap = top;
+            requestLayout();
         }
+        if (content != null) content.dispatchApplyWindowInsets(insets);
         return insets;
+    }
+
+    /**
+     * Header on top; content starts {@link #overlap} pixels above the header's bottom edge and
+     * runs to the bottom. Done by hand because LinearLayout ignores negative margins when it
+     * sizes a weighted child, which left a gap at the bottom.
+     */
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        int height = MeasureSpec.getSize(heightMeasureSpec);
+        header.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+        if (content != null) {
+            int contentHeight = Math.max(0, height - contentTop());
+            content.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.EXACTLY));
+        }
+        setMeasuredDimension(width, height);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int width = r - l;
+        header.layout(0, 0, width, header.getMeasuredHeight());
+        if (content != null) {
+            int top = contentTop();
+            content.layout(0, top, width, top + content.getMeasuredHeight());
+        }
+    }
+
+    private int contentTop() {
+        return Math.max(0, header.getMeasuredHeight() - overlap);
     }
 
     // endregion

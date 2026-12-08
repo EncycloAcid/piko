@@ -100,13 +100,13 @@ final class Win95Skinner {
 
             if (id != null && POST_BUTTON_IDS.contains(id)) {
                 bevelButton(view, 3);
-            } else if (isButton(cls)) {
+            } else if (isButton(cls) || looksLikeButton(view)) {
                 bevelButton(view, 0);
                 if (view instanceof TextView) ((TextView) view).setTextColor(Win95.BLACK);
             } else if (view instanceof EditText) {
                 sunkenField(view);
             } else if (inActionBar && view instanceof ImageView && view.isClickable()) {
-                bevelButton(view, 3);
+                bevelButton(view, 6);
             } else if (inTabs && !tabs && view.isClickable()) {
                 bevelButton(view, 2);
             } else if (isVerticalList(cls)) {
@@ -143,6 +143,21 @@ final class Win95Skinner {
                 || simple.endsWith("IgButton") || simple.equals("AppCompatButton")
                 || simple.equals("MaterialButton") || simple.endsWith("PrimaryButton")
                 || simple.endsWith("SecondaryButton");
+    }
+
+    /**
+     * Instagram draws "Edit profile", "Share profile", "Follow" and similar as clickable text
+     * with a rounded background rather than a Button: a short, clickable label with a
+     * background and a button-like height.
+     */
+    private static boolean looksLikeButton(View view) {
+        if (!(view instanceof TextView) || view instanceof EditText) return false;
+        if (!view.isClickable() || view.getBackground() == null) return false;
+        CharSequence text = ((TextView) view).getText();
+        if (text == null || text.length() == 0 || text.length() > 32) return false;
+        float density = view.getResources().getDisplayMetrics().density;
+        int height = view.getHeight();
+        return height >= 26 * density && height <= 64 * density && view.getWidth() > height;
     }
 
     private static boolean isVerticalList(String cls) {
