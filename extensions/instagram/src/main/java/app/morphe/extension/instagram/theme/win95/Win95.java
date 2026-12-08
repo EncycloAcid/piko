@@ -66,6 +66,7 @@ public final class Win95 {
             }
             ((Application) app).registerActivityLifecycleCallbacks(CALLBACKS);
             installed = true;
+            installPixelFont(app);
         } catch (Exception ex) {
             Logger.printException(() -> "Win95 install failed: ", ex);
         }
@@ -77,6 +78,42 @@ public final class Win95 {
      */
     public static int forceLightNightMask(int ignored) {
         return android.content.res.Configuration.UI_MODE_NIGHT_NO;
+    }
+
+    private static final String KEY_FONT_INSTALLED = "font_installed";
+    /** Same file piko's custom font feature reads; see FontStorage. */
+    private static final String CUSTOM_FONT_FILE = "custom_font.ttf";
+
+    /**
+     * Puts the bundled pixel font in place as piko's custom font, once. A font the user picked
+     * is never replaced, and if they remove this one it is not added back. Takes effect from
+     * the next start if the font was already settled for this run.
+     */
+    private static void installPixelFont(Context context) {
+        try {
+            SharedPreferences prefs = prefs(context);
+            if (prefs.getBoolean(KEY_FONT_INSTALLED, false)) return;
+            java.io.File target = new java.io.File(context.getFilesDir(), CUSTOM_FONT_FILE);
+            if (!target.exists()) {
+                int id = context.getResources().getIdentifier(
+                        "piko_win95_font", "raw", context.getPackageName());
+                if (id == 0) return;
+                java.io.File temp = new java.io.File(context.getFilesDir(), CUSTOM_FONT_FILE + ".tmp");
+                try (java.io.InputStream in = context.getResources().openRawResource(id);
+                     java.io.OutputStream out = new java.io.FileOutputStream(temp)) {
+                    byte[] buffer = new byte[16 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                }
+                if (!temp.renameTo(target)) {
+                    temp.delete();
+                    return;
+                }
+            }
+            prefs.edit().putBoolean(KEY_FONT_INSTALLED, true).apply();
+        } catch (Exception ex) {
+            Logger.printException(() -> "Win95 font install failed: ", ex);
+        }
     }
 
     // region preferences

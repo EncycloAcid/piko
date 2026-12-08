@@ -6,6 +6,7 @@
 
 package app.crimera.patches.instagram.misc.theme.win95
 
+import app.crimera.patches.instagram.misc.customise.font.customFontPatch
 import app.crimera.patches.instagram.misc.extension.hooks.instagramInitHook
 import app.crimera.patches.instagram.misc.extension.sharedExtensionPatch
 import app.crimera.patches.instagram.utils.Constants.COMPATIBILITY_INSTAGRAM
@@ -19,6 +20,8 @@ import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import app.morphe.util.ResourceGroup
+import app.morphe.util.copyResources
 import app.morphe.util.indexOfFirstInstruction
 import app.morphe.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
@@ -76,6 +79,9 @@ private val win95Colors =
 private val win95ResourcePatch =
     resourcePatch {
         execute {
+            // Pixelify Sans (SIL Open Font License 1.1), installed as the custom font at start.
+            copyResources("instagram/win95", ResourceGroup("raw", "piko_win95_font.ttf"))
+
             val changed = applyWin95Colors()
             if (changed == 0) {
                 throw PatchException("Windows 95 theme: none of Instagram's color roles were found")
@@ -141,13 +147,14 @@ val win95ThemePatch =
         name = "Windows 95 theme",
         description =
             "Turns Instagram into \"Instagram.exe\": a Windows 95 window with a title bar, " +
-                "File/Edit/View/Options/Help menus, a desktop-colored status bar, silver " +
+                "File/Edit/View/Options/Help menus, a pixel font, a desktop-colored status bar, silver " +
                 "surfaces and beveled tab buttons. Turn off the \"Theme\" patch when using this.",
         default = false,
     ) {
         compatibleWith(COMPATIBILITY_INSTAGRAM)
 
-        dependsOn(sharedExtensionPatch, win95ResourcePatch)
+        // The custom font patch draws every text in the app with the bundled pixel font.
+        dependsOn(sharedExtensionPatch, win95ResourcePatch, customFontPatch)
 
         execute {
             instagramInitHook.fingerprint.method.apply {
