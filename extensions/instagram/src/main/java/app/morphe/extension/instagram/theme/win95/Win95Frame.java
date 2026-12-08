@@ -312,6 +312,9 @@ public final class Win95Frame extends LinearLayout {
                     menu.item("Help Topics", true, false, () -> Win95Dialog.show(activity,
                             "Help", "Help is not available for this program.",
                             new String[]{"OK"}, null));
+                    menu.item("Save screen layout", true, false, () ->
+                            // After the menu closes, so the saved layout is the screen itself.
+                            postDelayed(() -> LayoutReport.save(activity), 300));
                     menu.item("Skin report", true, false, () -> Win95Dialog.show(activity,
                             "Skin report",
                             "Scans: " + Win95Skinner.scanCount() + "\n" + ReelsUfi.lastNote
