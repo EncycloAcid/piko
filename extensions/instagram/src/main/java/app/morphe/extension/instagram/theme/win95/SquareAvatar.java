@@ -42,18 +42,71 @@ final class SquareAvatar extends Drawable {
             view.setClipToOutline(false);
             view.setOutlineProvider(ViewOutlineProvider.BOUNDS);
         }
+        removeRing(view);
         Drawable drawable = view.getDrawable();
         if (drawable == null || drawable instanceof SquareAvatar) return;
-        Bitmap bitmap = bitmapOf(drawable);
+        Bitmap bitmap = bitmapOf(drawable, 0);
+        note(view, drawable, bitmap);
         if (bitmap != null && !bitmap.isRecycled()) {
             view.setImageDrawable(new SquareAvatar(bitmap));
         }
     }
 
-    /** The bitmap a drawable paints, found by type because Instagram's names are obfuscated. */
-    private static Bitmap bitmapOf(Drawable drawable) {
+    /**
+     * The avatar view draws its own thin ring from a drawable it keeps in a field; clearing it
+     * leaves the plain square. Found by type, as the field names are obfuscated.
+     */
+    private static void removeRing(ImageView view) {
+        for (Class<?> c = view.getClass(); c != null && c != ImageView.class; c = c.getSuperclass()) {
+            if (!c.getName().endsWith("CircularImageView")) continue;
+            for (Field field : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                if (!Drawable.class.isAssignableFrom(field.getType())) continue;
+                try {
+                    field.setAccessible(true);
+                    if (field.get(view) != null) {
+                        field.set(view, null);
+                        view.invalidate();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    /** What was found on the last few avatars, for Help > Skin report. */
+    static final java.util.LinkedHashSet<String> notes = new java.util.LinkedHashSet<>();
+
+    private static void note(ImageView view, Drawable drawable, Bitmap bitmap) {
+        if (notes.size() >= 6) return;
+        notes.add(drawable.getClass().getName() + (bitmap == null ? " (no picture found)" : " (squared)"));
+    }
+
+    /**
+     * The bitmap a drawable paints, found by type because Instagram's names are obfuscated.
+     * Looks inside layered, wrapped and state drawables, and drawables held in fields.
+     */
+    private static Bitmap bitmapOf(Drawable drawable, int depth) {
+        if (drawable == null || depth > 3) return null;
         if (drawable instanceof android.graphics.drawable.BitmapDrawable) {
             return ((android.graphics.drawable.BitmapDrawable) drawable).getBitmap();
+        }
+        if (drawable instanceof android.graphics.drawable.LayerDrawable) {
+            android.graphics.drawable.LayerDrawable layers = (android.graphics.drawable.LayerDrawable) drawable;
+            for (int i = layers.getNumberOfLayers() - 1; i >= 0; i--) {
+                Bitmap inner = bitmapOf(layers.getDrawable(i), depth + 1);
+                if (inner != null) return inner;
+            }
+        }
+        if (drawable instanceof android.graphics.drawable.DrawableContainer
+                && drawable.getCurrent() != drawable) {
+            Bitmap inner = bitmapOf(drawable.getCurrent(), depth + 1);
+            if (inner != null) return inner;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 23
+                && drawable instanceof android.graphics.drawable.DrawableWrapper) {
+            Bitmap inner = bitmapOf(((android.graphics.drawable.DrawableWrapper) drawable).getDrawable(), depth + 1);
+            if (inner != null) return inner;
         }
         Class<?> cls = drawable.getClass();
         Field field;
@@ -65,12 +118,28 @@ final class SquareAvatar extends Drawable {
                 BITMAP_FIELDS.put(cls, field);
             }
         }
-        if (field == null) return null;
-        try {
-            return (Bitmap) field.get(drawable);
-        } catch (Exception ex) {
-            return null;
+        if (field != null) {
+            try {
+                Bitmap bitmap = (Bitmap) field.get(drawable);
+                if (bitmap != null) return bitmap;
+            } catch (Exception ignored) {
+            }
         }
+        // Instagram's own wrappers keep the real drawable in a field.
+        if (cls.getName().startsWith("android.")) return null;
+        for (Class<?> c = cls; c != null && c != Drawable.class && c != Object.class; c = c.getSuperclass()) {
+            for (Field inner : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(inner.getModifiers())) continue;
+                if (!Drawable.class.isAssignableFrom(inner.getType())) continue;
+                try {
+                    inner.setAccessible(true);
+                    Bitmap bitmap = bitmapOf((Drawable) inner.get(drawable), depth + 1);
+                    if (bitmap != null) return bitmap;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return null;
     }
 
     private static Field findBitmapField(Class<?> cls) {

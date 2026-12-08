@@ -288,10 +288,8 @@ final class Win95Skinner {
             if (SquareAvatar.isAvatar(view)) {
                 squareAvatar((ImageView) view, tray);
             }
-            if (("gradient_spinner".equals(id) || cls.endsWith(".GradientSpinner"))
-                    && view.getAlpha() != 0f) {
-                // The story ring: the square frame marks stories instead.
-                view.setAlpha(0f);
+            if ("gradient_spinner".equals(id) || cls.endsWith(".GradientSpinner")) {
+                hideRing(view);
             }
             whitePanelToSilver(view);
             if ("clips_ufi_component".equals(id)) {
@@ -581,6 +579,21 @@ final class Win95Skinner {
             view.setForeground(BevelDrawable.frame(
                     raised ? BevelDrawable.RAISED : BevelDrawable.SUNKEN, density));
         }
+    }
+
+    private static final Object TAG_HIDDEN_RING = new Object();
+
+    /**
+     * The colorful story ring. Instagram animates its alpha and visibility, so it is drawn
+     * through a fully transparent layer instead, which Instagram never touches.
+     */
+    private static void hideRing(View ring) {
+        if (ring.getTag() == TAG_HIDDEN_RING && ring.getLayerType() == View.LAYER_TYPE_HARDWARE) return;
+        android.graphics.Paint clear = new android.graphics.Paint();
+        clear.setAlpha(0);
+        ring.setLayerType(View.LAYER_TYPE_HARDWARE, clear);
+        ring.setTag(TAG_HIDDEN_RING);
+        ring.invalidate();
     }
 
     /** A sheet's title as a navy title bar with white bold text. */

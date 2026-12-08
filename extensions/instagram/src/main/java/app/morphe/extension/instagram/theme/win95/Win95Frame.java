@@ -314,7 +314,8 @@ public final class Win95Frame extends LinearLayout {
                             new String[]{"OK"}, null));
                     menu.item("Skin report", true, false, () -> Win95Dialog.show(activity,
                             "Skin report",
-                            "Scans: " + Win95Skinner.scanCount() + "\n" + ReelsUfi.lastNote,
+                            "Scans: " + Win95Skinner.scanCount() + "\n" + ReelsUfi.lastNote
+                                    + "\nAvatars:\n" + String.join("\n", SquareAvatar.notes),
                             new String[]{"OK"}, null));
                     menu.separator();
                     menu.item("About " + windowTitle(activity), true, false, this::showAbout);
