@@ -35,6 +35,7 @@ public final class PixelIcon extends Drawable {
     static final String REPOST = "repost";
     static final String MORE = "more";
     static final String CLOSE = "close";
+    static final String SAVE = "save";
 
     private static final int SIZE = 16;
 
@@ -267,6 +268,25 @@ public final class PixelIcon extends Drawable {
             "....KKKKKKKKKK..",
     };
 
+    private static final String[] BOOKMARK = {
+            "................",
+            "...KKKKKKKKKK...",
+            "...KWWWWWWWWK...",
+            "...KWNNNNNNWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWWWWWWK...",
+            "...KWWWKKWWWK...",
+            "...KWWK..KWWK...",
+            "...KWK....KWK...",
+            "...KK......KK...",
+            "................",
+    };
+
     private static final String[] CROSS = {
             "................",
             "................",
@@ -344,6 +364,8 @@ public final class PixelIcon extends Drawable {
                 return new String[][]{PAGE, CYCLE};
             case MORE:
                 return new String[][]{CUP};
+            case SAVE:
+                return new String[][]{BOOKMARK};
             default:
                 return new String[][]{CROSS};
         }

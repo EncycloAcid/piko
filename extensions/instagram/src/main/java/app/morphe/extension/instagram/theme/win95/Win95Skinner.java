@@ -82,6 +82,7 @@ final class Win95Skinner {
     /** Photos and videos framed by a sunken edge. */
     private static final Set<String> MEDIA_IDS = new HashSet<>(Arrays.asList(
             "media_group", "carousel_media_group", "row_feed_photo_imageview",
+            "clips_viewer_video_layout",
             // Search and profile grid tiles
             "explore_image_view_item", "image_button", "media_image_button",
             "grid_image_1", "grid_image_2", "grid_image_3"));
@@ -204,6 +205,9 @@ final class Win95Skinner {
                 view.setAlpha(0f);
             }
             whitePanelToSilver(view);
+            if ("clips_ufi_component".equals(id)) {
+                ReelsUfi.update(view);
+            }
             if ("main_feed_action_bar".equals(actionBar) && view instanceof TextView
                     && "Home".contentEquals(((TextView) view).getText())) {
                 // The mockup's home window is titled "Instagram".
