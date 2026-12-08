@@ -69,6 +69,7 @@ public final class Win95 {
             }
             ((Application) app).registerActivityLifecycleCallbacks(CALLBACKS);
             installed = true;
+            squareCorners = restylesViews(app);
             installPixelFont(app);
         } catch (Exception ex) {
             Logger.printException(() -> "Win95 install failed: ", ex);
@@ -81,6 +82,27 @@ public final class Win95 {
      */
     public static int forceLightNightMask(int ignored) {
         return android.content.res.Configuration.UI_MODE_NIGHT_NO;
+    }
+
+    /** Square corners everywhere, like the controls of the time; off with "Restyle views". */
+    private static volatile boolean squareCorners = true;
+
+    /**
+     * Replaces {@code canvas.drawOval} in Instagram's round photo drawable (profile pictures in
+     * DMs, the share sheet, story tray and comments), so the photo is drawn square.
+     */
+    public static void drawRoundPhoto(android.graphics.Canvas canvas, android.graphics.RectF bounds,
+                                      android.graphics.Paint paint) {
+        if (squareCorners) canvas.drawRect(bounds, paint);
+        else canvas.drawOval(bounds, paint);
+    }
+
+    /**
+     * Each corner radius of Compose's rounded shapes (circles, pills, rounded cards and sheets)
+     * passes through here before the outline is built: zero makes them plain rectangles.
+     */
+    public static float squareCorner(float radius) {
+        return squareCorners ? 0f : radius;
     }
 
     private static final String KEY_FONT_INSTALLED = "font_installed";

@@ -44,7 +44,7 @@ final class Win95Skinner {
     /** Top bars whose icon buttons become beveled "Back" / "Reload" style buttons. */
     private static final Set<String> ACTION_BAR_IDS = new HashSet<>(Arrays.asList(
             "action_bar", "action_bar_container", "main_feed_action_bar", "profile_action_bar",
-            "direct_thread_header"));
+            "direct_thread_header", "direct_inbox_action_bar", "explore_action_bar"));
 
     /** Instagram's wordmark in the home top bar: becomes "Instagram" in the pixel font. */
     private static final Set<String> LOGO_IDS = new HashSet<>(Arrays.asList(
@@ -298,6 +298,22 @@ final class Win95Skinner {
                 hideRing(view);
             }
             whitePanelToSilver(view);
+            if ("igds_prism_chip_label".equals(id) && view.getParent() instanceof View) {
+                // Search's topic chips ("For you", "NBA"): square buttons, the chosen one pressed in.
+                chip((View) view.getParent());
+            } else if ("settings_background".equals(id)) {
+                chip(view);
+            } else if ("action_bar_search_edit_text".equals(id) && view instanceof TextView) {
+                searchGlyph((TextView) view);
+            } else if ("explore_action_bar_secondary_button_stub".equals(id) && view instanceof ImageView) {
+                icon((ImageView) view, PixelIcon.SAVE);
+            } else if ("button".equals(id) && "button_container".equals(parentId(view))) {
+                // The share sheet's "Add to story", "Copy link", "SMS" row.
+                shareButton(view);
+            }
+            if (isGridTile(view, id, cls)) {
+                tileFrame(view);
+            }
             if ("clips_ufi_component".equals(id)) {
                 ReelsUfi.update(view);
             }
@@ -377,6 +393,12 @@ final class Win95Skinner {
             } else if ((actionBar != null || inProfileActions)
                     && view instanceof ImageView && view.isClickable()) {
                 if ("main_feed_action_bar".equals(actionBar)) homeBarIcon((ImageView) view);
+                String holder = parentId(view);
+                if ("direct_inbox_action_bar".equals(actionBar) && holder != null
+                        && holder.endsWith("end_action_buttons")) {
+                    // The DM inbox's only end button writes a new message.
+                    icon((ImageView) view, PixelIcon.MESSAGES);
+                }
                 // Small square buttons, like the mockup's "+" box, not full-height slabs.
                 bevelButton(view, inProfileActions ? 0 : 4, !inProfileActions);
             } else if (inTabs && !tabs && view.isClickable()) {
@@ -496,6 +518,130 @@ final class Win95Skinner {
             if (android.os.Build.VERSION.SDK_INT >= 24 && g.getCornerRadius() >= w / 2f - density) return true;
         }
         return SquareAvatar.hasRoundOutline(view);
+    }
+
+    private static String parentId(View view) {
+        return view.getParent() instanceof View ? idName((View) view.getParent()) : null;
+    }
+
+    /**
+     * A cell of the Search grid: photo tiles, video tiles, and anything else the grid lays out
+     * narrower than a row (the tall reel tiles).
+     */
+    private static boolean isGridTile(View view, String id, String cls) {
+        if ("grid_card_layout_container".equals(id) || cls.endsWith(".FixedAspectRatioVideoLayout")) {
+            return true;
+        }
+        if (!(view.getParent() instanceof View)) return false;
+        View parent = (View) view.getParent();
+        return parent.getClass().getName().endsWith(".DiscoveryRecyclerView")
+                && parent.getWidth() > 0 && view.getWidth() < parent.getWidth() * 0.7f
+                && view.getHeight() > 60 * density(view);
+    }
+
+    /** The mockup's photo frame, drawn over the tile so the grid's layout is untouched. */
+    private static void tileFrame(View tile) {
+        if (tile.getForeground() instanceof TileFrame) return;
+        tile.setForeground(new TileFrame(density(tile)));
+    }
+
+    /** A topic chip: square raised button, sunk with the dotted fill while it is the chosen one. */
+    private static void chip(View chip) {
+        if (chip.getBackground() instanceof ButtonBackground) return;
+        if (chip.getClipToOutline()) chip.setClipToOutline(false);
+        bevelButton(chip, 0);
+    }
+
+    /** The magnifier inside Search's field becomes the pixel one from the tab bar. */
+    private static void searchGlyph(TextView field) {
+        Drawable[] relative = field.getCompoundDrawablesRelative();
+        Drawable[] absolute = field.getCompoundDrawables();
+        boolean isRelative = relative[0] != null;
+        Drawable start = isRelative ? relative[0] : absolute[0];
+        if (start == null || start instanceof PixelIcon) return;
+        PixelIcon glyph = new PixelIcon(PixelIcon.SEARCH, density(field));
+        int size = Math.max(start.getBounds().width(), start.getBounds().height());
+        if (size <= 0) size = glyph.getIntrinsicWidth();
+        glyph.setBounds(0, 0, size, size);
+        if (isRelative) {
+            field.setCompoundDrawablesRelative(glyph, relative[1], relative[2], relative[3]);
+        } else {
+            field.setCompoundDrawables(glyph, absolute[1], absolute[2], absolute[3]);
+        }
+    }
+
+    /**
+     * The share sheet's round "Add to story", "Copy link", "SMS" and app buttons. Their circles
+     * become squares, keeping their colors, with a raised edge; plain white ones turn silver.
+     */
+    private static void shareButton(View view) {
+        if (view.getClipToOutline()) view.setClipToOutline(false);
+        if (view.getOutlineProvider() != android.view.ViewOutlineProvider.BOUNDS) {
+            view.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
+        }
+        // Instagram binds these again as the sheet scrolls, so this runs on every scan.
+        boolean shaped = !(view.getBackground() instanceof ButtonBackground)
+                && squareShapes(view.getBackground());
+        if (view instanceof ImageView) shaped |= squareShapes(((ImageView) view).getDrawable());
+        if (shaped) {
+            if (!(view.getForeground() instanceof BevelDrawable)) {
+                view.setForeground(BevelDrawable.frame(BevelDrawable.RAISED, density(view)));
+            }
+        } else {
+            // Not a shape Android can square: a plain silver button behind the icon instead.
+            bevelButton(view, 0, true);
+        }
+    }
+
+    /**
+     * Turns round shape drawables (circles, pills) into plain rectangles, looking inside layers
+     * and wrappers. White fills become silver. Returns whether any shape was found, squared now
+     * or before.
+     */
+    private static boolean squareShapes(Drawable drawable) {
+        return squareShapes(drawable, 0);
+    }
+
+    private static boolean squareShapes(Drawable drawable, int depth) {
+        if (drawable == null || depth > 4) return false;
+        boolean found = false;
+        if (drawable instanceof android.graphics.drawable.GradientDrawable) {
+            android.graphics.drawable.GradientDrawable shape = (android.graphics.drawable.GradientDrawable) drawable;
+            found = true;
+            boolean round = android.os.Build.VERSION.SDK_INT < 24
+                    || shape.getShape() != android.graphics.drawable.GradientDrawable.RECTANGLE
+                    || shape.getCornerRadius() != 0f || shape.getCornerRadii() != null;
+            boolean white = android.os.Build.VERSION.SDK_INT >= 24 && shape.getColor() != null
+                    && shape.getColor().getDefaultColor() == Win95.WHITE;
+            if (round || white) {
+                shape.mutate();
+                shape.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                shape.setCornerRadius(0f);
+                if (white) shape.setColor(Win95.SILVER);
+                shape.invalidateSelf();
+            }
+        } else if (drawable instanceof android.graphics.drawable.ShapeDrawable) {
+            android.graphics.drawable.ShapeDrawable shape = (android.graphics.drawable.ShapeDrawable) drawable;
+            found = true;
+            // Ovals and rounded rectangles are both RectShape subclasses.
+            if (shape.getShape() != null
+                    && shape.getShape().getClass() != android.graphics.drawable.shapes.RectShape.class) {
+                shape.setShape(new android.graphics.drawable.shapes.RectShape());
+                shape.invalidateSelf();
+            }
+        } else if (drawable instanceof android.graphics.drawable.LayerDrawable) {
+            android.graphics.drawable.LayerDrawable layers = (android.graphics.drawable.LayerDrawable) drawable;
+            for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                found |= squareShapes(layers.getDrawable(i), depth + 1);
+            }
+        } else if (android.os.Build.VERSION.SDK_INT >= 23
+                && drawable instanceof android.graphics.drawable.DrawableWrapper) {
+            found = squareShapes(((android.graphics.drawable.DrawableWrapper) drawable).getDrawable(), depth + 1);
+        } else if (drawable instanceof android.graphics.drawable.DrawableContainer
+                && drawable.getCurrent() != drawable) {
+            found = squareShapes(drawable.getCurrent(), depth + 1);
+        }
+        return found;
     }
 
     private static void bold(TextView text) {

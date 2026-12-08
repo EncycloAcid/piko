@@ -11,10 +11,12 @@ import app.crimera.patches.instagram.misc.extension.hooks.instagramInitHook
 import app.crimera.patches.instagram.misc.extension.sharedExtensionPatch
 import app.crimera.patches.instagram.utils.Constants.COMPATIBILITY_INSTAGRAM
 import app.crimera.patches.instagram.misc.theme.CurrentSystemUiModeFingerprint
+import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.ResourcePatchContext
@@ -25,7 +27,12 @@ import app.morphe.util.copyResources
 import app.morphe.util.indexOfFirstInstruction
 import app.morphe.util.registersUsed
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import java.util.logging.Logger
 import org.w3c.dom.Element
 
@@ -141,6 +148,87 @@ private fun BytecodePatchContext.forceLightSystemMode() {
     )
 }
 
+private fun Instruction.isDrawOvalCall(): Boolean {
+    val reference = (this as? ReferenceInstruction)?.reference as? MethodReference ?: return false
+    return opcode == Opcode.INVOKE_VIRTUAL &&
+        reference.definingClass == "Landroid/graphics/Canvas;" &&
+        reference.name == "drawOval" &&
+        reference.parameterTypes.map(CharSequence::toString) ==
+        listOf("Landroid/graphics/RectF;", "Landroid/graphics/Paint;")
+}
+
+/**
+ * Instagram's round photo drawable (CircularImageView's image): it keeps the whole picture as a
+ * bitmap and paints it through an oval. Found by shape, as its name is obfuscated.
+ */
+private object RoundPhotoDrawableFingerprint : Fingerprint(
+    name = "draw",
+    returnType = "V",
+    parameters = listOf("Landroid/graphics/Canvas;"),
+    custom = { method, classDef ->
+        classDef.superclass == "Landroid/graphics/drawable/Drawable;" &&
+            classDef.fields.any { it.type == "Landroid/graphics/Bitmap;" } &&
+            method.implementation?.instructions?.any { it.isDrawOvalCall() } == true
+    },
+)
+
+/** Compose's CornerBasedShape.createOutline, found by its own error message. */
+private object ComposeCornerShapeFingerprint : Fingerprint(
+    strings = listOf("Corner size in Px can't be negative(topStart = "),
+)
+
+/** Profile pictures drawn square: the oval the photo is painted through becomes a rectangle. */
+private fun BytecodePatchContext.squareRoundPhotos(logger: Logger) {
+    val matches = RoundPhotoDrawableFingerprint.matchAll(0..Int.MAX_VALUE)
+    if (matches.isEmpty()) return logger.warning("Round photo drawable not found; profile pictures stay round")
+    for (match in matches) {
+        val method = match.method
+        val calls = method.instructions.withIndex()
+            .filter { (_, instruction) -> instruction.isDrawOvalCall() }
+            .map { it.index }
+        for (index in calls) {
+            val call = method.getInstruction(index) as FiveRegisterInstruction
+            method.replaceInstruction(
+                index,
+                "invoke-static {v${call.registerC}, v${call.registerD}, v${call.registerE}}, " +
+                    "$WIN95_DESCRIPTOR->drawRoundPhoto(Landroid/graphics/Canvas;Landroid/graphics/RectF;Landroid/graphics/Paint;)V",
+            )
+        }
+    }
+}
+
+/**
+ * Compose's rounded shapes (circles, pills, rounded cards and sheet tops: the DM inbox and other
+ * Compose screens) pass each corner radius through the extension, which makes them square.
+ */
+private fun BytecodePatchContext.squareComposeShapes(logger: Logger) {
+    val matches = ComposeCornerShapeFingerprint.matchAll(0..Int.MAX_VALUE)
+    if (matches.isEmpty()) return logger.warning("Compose corner shape not found; Compose screens stay round")
+    for (match in matches) {
+        val method = match.method
+        // The call that builds the outline from the four radii: (layout direction, F, F, F, F, size).
+        val index = method.instructions.withIndex().singleOrNull { (_, instruction) ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            val parameters = reference?.parameterTypes?.map(CharSequence::toString)
+            instruction.opcode == Opcode.INVOKE_VIRTUAL_RANGE &&
+                reference?.definingClass == method.definingClass &&
+                parameters != null && parameters.size == 6 &&
+                parameters.subList(1, 5).all { it == "F" } && parameters[5] == "J"
+        }?.index
+        if (index == null) {
+            logger.warning("Compose corner shape outline call not found in ${method.definingClass}")
+            continue
+        }
+        val start = (method.getInstruction(index) as RegisterRangeInstruction).startRegister
+        // Registers: this, layout direction, then the four radii.
+        val smali = (start + 2..start + 5).joinToString("\n") { register ->
+            "invoke-static/range {v$register .. v$register}, $WIN95_DESCRIPTOR->squareCorner(F)F\n" +
+                "move-result v$register"
+        }
+        method.addInstructions(index, smali)
+    }
+}
+
 @Suppress("unused")
 val win95ThemePatch =
     bytecodePatch(
@@ -173,5 +261,12 @@ val win95ThemePatch =
             }
 
             forceLightSystemMode()
+
+            // Square shapes are looks only: if Instagram changed, skip them and keep the rest.
+            val logger = Logger.getLogger("Win95ThemePatch")
+            runCatching { squareRoundPhotos(logger) }
+                .onFailure { logger.warning("Could not square profile pictures: $it") }
+            runCatching { squareComposeShapes(logger) }
+                .onFailure { logger.warning("Could not square Compose shapes: $it") }
         }
     }
