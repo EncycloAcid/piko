@@ -1,0 +1,133 @@
+/*
+ * Copyright (C) 2026 piko <https://github.com/crimera/piko>
+ *
+ * See the included NOTICE file for GPLv3 §7(b) terms that apply to this code.
+ */
+
+package app.crimera.patches.instagram.misc.theme.win95
+
+import app.crimera.patches.instagram.misc.extension.hooks.instagramInitHook
+import app.crimera.patches.instagram.misc.extension.sharedExtensionPatch
+import app.crimera.patches.instagram.utils.Constants.COMPATIBILITY_INSTAGRAM
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.ResourcePatchContext
+import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.resourcePatch
+import app.morphe.util.indexOfFirstInstruction
+import app.morphe.util.registersUsed
+import com.android.tools.smali.dexlib2.Opcode
+import org.w3c.dom.Element
+
+private const val WIN95_DESCRIPTOR = "Lapp/morphe/extension/instagram/theme/win95/Win95;"
+
+private const val SILVER = "#ffc0c0c0"
+private const val LIGHT = "#ffdfdfdf"
+private const val DARK = "#ff808080"
+private const val SHADOW_TEXT = "#ff404040"
+private const val BLACK = "#ff000000"
+private const val NAVY = "#ff000080"
+private const val TEAL = "#ff008080"
+
+/**
+ * Instagram's semantic color roles mapped to the Windows 95 palette. The same values go
+ * into every qualifier (light, dark, API levels) so the skin looks the same in either mode.
+ */
+private val win95Colors =
+    mapOf(
+        // Surfaces
+        "igds_primary_background" to SILVER,
+        "igds_secondary_background" to SILVER,
+        "igds_elevated_background" to SILVER,
+        "igds_elevated_highlight_background" to LIGHT,
+        "igds_context_menu_background_color" to SILVER,
+        "igds_creation_menu_background" to SILVER,
+        "basel_bottom_sheet_background_color" to SILVER,
+        "background_floating_material_light" to SILVER,
+        "background_floating_material_dark" to SILVER,
+        "abc_decor_view_status_guard_light" to SILVER,
+        "abc_decor_view_status_guard" to SILVER,
+        // Lines
+        "igds_separator" to DARK,
+        "igds_elevated_separator" to DARK,
+        "igds_stroke" to DARK,
+        // Text and icons
+        "igds_primary_text" to BLACK,
+        "igds_primary_icon" to BLACK,
+        "igds_secondary_text" to SHADOW_TEXT,
+        "igds_secondary_icon" to SHADOW_TEXT,
+        // Accents: title-bar navy instead of Instagram blue
+        "igds_primary_button" to NAVY,
+        "igds_link" to NAVY,
+        "badge_color" to NAVY,
+        "fds_blue_60" to NAVY,
+        "material_selected_track" to NAVY,
+        // Launch screen is the desktop
+        "ig_splash_screen_background" to TEAL,
+    )
+
+private val win95ResourcePatch =
+    resourcePatch {
+        execute {
+            val changed = applyWin95Colors()
+            if (changed == 0) {
+                throw PatchException("Windows 95 theme: none of Instagram's color roles were found")
+            }
+        }
+    }
+
+/** Overrides each role wherever Instagram defines it as a plain color. Returns the edit count. */
+private fun ResourcePatchContext.applyWin95Colors(): Int {
+    val resDir = get("res")
+    val valueDirs =
+        resDir.listFiles { file -> file.isDirectory && file.name.startsWith("values") }
+            ?.filter { it.resolve("colors.xml").exists() }
+            .orEmpty()
+
+    var changed = 0
+    for (dir in valueDirs) {
+        document("res/${dir.name}/colors.xml").use { document ->
+            val colors = document.getElementsByTagName("color")
+            for (index in 0 until colors.length) {
+                val color = colors.item(index) as? Element ?: continue
+                val value = win95Colors[color.getAttribute("name")] ?: continue
+                color.textContent = value
+                changed++
+            }
+        }
+    }
+    return changed
+}
+
+@Suppress("unused")
+val win95ThemePatch =
+    bytecodePatch(
+        name = "Windows 95 theme",
+        description =
+            "Turns Instagram into \"Instagram.exe\": a Windows 95 window with a title bar, " +
+                "File/Edit/View/Options/Help menus, a desktop-colored status bar, silver " +
+                "surfaces and beveled tab buttons. Turn off the \"Theme\" patch when using this.",
+        default = false,
+    ) {
+        compatibleWith(COMPATIBILITY_INSTAGRAM)
+
+        dependsOn(sharedExtensionPatch, win95ResourcePatch)
+
+        execute {
+            instagramInitHook.fingerprint.method.apply {
+                val invokeSuperIndex = indexOfFirstInstruction(Opcode.INVOKE_SUPER)
+                if (invokeSuperIndex < 0) {
+                    throw PatchException("InstagramAppShell.onCreate has no invoke-super instruction")
+                }
+                val contextRegister =
+                    getInstruction(invokeSuperIndex).registersUsed.firstOrNull()
+                        ?: throw PatchException("InstagramAppShell.onCreate invoke-super has no register")
+
+                addInstruction(
+                    invokeSuperIndex + 1,
+                    "invoke-static {v$contextRegister}, $WIN95_DESCRIPTOR->install(Landroid/content/Context;)V",
+                )
+            }
+        }
+    }

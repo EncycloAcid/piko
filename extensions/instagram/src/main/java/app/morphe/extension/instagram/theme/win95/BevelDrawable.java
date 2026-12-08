@@ -1,0 +1,120 @@
+/*
+ * Copyright (C) 2026 piko <https://github.com/crimera/piko>
+ *
+ * See the included NOTICE file for GPLv3 §7(b) terms that apply to this code.
+ */
+
+package app.morphe.extension.instagram.theme.win95;
+
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.StateListDrawable;
+
+/**
+ * Classic two-pixel 3D border: raised for buttons and windows, sunken for pressed
+ * buttons, selected tabs and fields.
+ */
+public class BevelDrawable extends Drawable {
+    public static final int RAISED = 0;
+    public static final int SUNKEN = 1;
+    /** Sunken with a dithered checker fill, like a latched toolbar button. */
+    public static final int LATCHED = 2;
+
+    private final int style;
+    private final int fill;
+    private final float px;
+    private final float inset;
+    private final Paint paint = new Paint();
+
+    public BevelDrawable(int style, int fill, float density) {
+        this(style, fill, density, 0f);
+    }
+
+    /** {@code inset} leaves a plain border of {@code fill} around the bevel. */
+    public BevelDrawable(int style, int fill, float density, float inset) {
+        this.style = style;
+        this.fill = fill;
+        this.px = Math.max(1f, Math.round(density));
+        this.inset = inset;
+    }
+
+    /** Pressed and selected states sink; never reports padding, so layouts are untouched. */
+    public static void addButtonStates(StateListDrawable states, float density, float inset) {
+        states.addState(new int[]{android.R.attr.state_pressed},
+                new BevelDrawable(SUNKEN, Win95.SILVER, density, inset));
+        states.addState(new int[]{android.R.attr.state_selected},
+                new BevelDrawable(LATCHED, Win95.SILVER, density, inset));
+        states.addState(new int[]{}, new BevelDrawable(RAISED, Win95.SILVER, density, inset));
+    }
+
+    public static StateListDrawable button(float density) {
+        StateListDrawable states = new StateListDrawable();
+        addButtonStates(states, density, 0f);
+        return states;
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+        Rect b = getBounds();
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(fill);
+        canvas.drawRect(b, paint);
+
+        float l = b.left + inset, t = b.top + inset, r = b.right - inset, btm = b.bottom - inset;
+        if (r - l < 4 * px || btm - t < 4 * px) return;
+
+        if (style == LATCHED) {
+            paint.setColor(Win95.WHITE);
+            float cell = px;
+            for (float y = t + 2 * px; y < btm - 2 * px; y += cell) {
+                int row = (int) ((y - t) / cell);
+                for (float x = l + 2 * px + (row % 2) * cell; x < r - 2 * px; x += 2 * cell) {
+                    canvas.drawRect(x, y, x + cell, y + cell, paint);
+                }
+            }
+        }
+
+        boolean raised = style == RAISED;
+        int outerLight = raised ? Win95.WHITE : Win95.BLACK;
+        int outerDark = raised ? Win95.BLACK : Win95.WHITE;
+        int innerLight = raised ? Win95.LIGHT : Win95.DARK;
+        int innerDark = raised ? Win95.DARK : Win95.LIGHT;
+
+        edge(canvas, l, t, r, btm, outerLight, outerDark);
+        edge(canvas, l + px, t + px, r - px, btm - px, innerLight, innerDark);
+    }
+
+    private void edge(Canvas c, float l, float t, float r, float b, int light, int dark) {
+        paint.setColor(light);
+        c.drawRect(l, t, r - px, t + px, paint);
+        c.drawRect(l, t, l + px, b - px, paint);
+        paint.setColor(dark);
+        c.drawRect(l, b - px, r, b, paint);
+        c.drawRect(r - px, t, r, b, paint);
+    }
+
+    @Override
+    public boolean getPadding(Rect padding) {
+        padding.set(0, 0, 0, 0);
+        return false;
+    }
+
+    @Override
+    public void setAlpha(int alpha) {
+        paint.setAlpha(alpha);
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter colorFilter) {
+        paint.setColorFilter(colorFilter);
+    }
+
+    @Override
+    public int getOpacity() {
+        return PixelFormat.OPAQUE;
+    }
+}
