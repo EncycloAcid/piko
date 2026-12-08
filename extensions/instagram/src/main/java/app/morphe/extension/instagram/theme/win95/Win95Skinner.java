@@ -82,7 +82,7 @@ final class Win95Skinner {
     /** Photos and videos framed by a sunken edge. */
     private static final Set<String> MEDIA_IDS = new HashSet<>(Arrays.asList(
             "media_group", "carousel_media_group", "row_feed_photo_imageview",
-            "clips_viewer_video_layout",
+            "clips_viewer_video_layout", "clips_video_container",
             // Search and profile grid tiles
             "explore_image_view_item", "image_button", "media_image_button",
             "grid_image_1", "grid_image_2", "grid_image_3"));
@@ -100,30 +100,56 @@ final class Win95Skinner {
     private Win95Skinner() {
     }
 
+    /** What the skin found on screen, for Help > Skin report. */
+    static final StringBuilder report = new StringBuilder();
+    private static int scans;
+
     static void watch(Activity activity) {
         try {
             View content = activity.findViewById(android.R.id.content);
             if (content == null || watchedRoots.contains(content)) return;
             watchedRoots.add(content);
-            content.getViewTreeObserver().addOnGlobalLayoutListener(
-                    new ViewTreeObserver.OnGlobalLayoutListener() {
-                        @Override
-                        public void onGlobalLayout() {
-                            if (!content.isAttachedToWindow()) {
-                                content.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                                return;
-                            }
-                            long now = SystemClock.uptimeMillis();
-                            Long last = lastScan.get(content);
-                            if (last != null && now - last < MIN_SCAN_INTERVAL_MS) return;
-                            lastScan.put(content, now);
-                            scan(content, 0, TOP);
-                        }
-                    });
+            ViewTreeObserver observer = content.getViewTreeObserver();
+            observer.addOnGlobalLayoutListener(() -> requestScan(content));
+            // Paging between reels and scrolling the feed bind new rows without a layout pass
+            // of the root, so scrolls ask for a scan too.
+            observer.addOnScrollChangedListener(() -> requestScan(content));
             scan(content, 0, TOP);
         } catch (Exception ex) {
             Logger.printException(() -> "Win95 skinner failed: ", ex);
         }
+    }
+
+    private static final Set<View> pending = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /**
+     * Scans at most every {@link #MIN_SCAN_INTERVAL_MS}. A request inside that window is not
+     * dropped: one scan is queued for the end of the window, so the last change is always
+     * picked up.
+     */
+    private static void requestScan(View content) {
+        if (!content.isAttachedToWindow()) return;
+        long now = SystemClock.uptimeMillis();
+        Long last = lastScan.get(content);
+        long wait = last == null ? 0 : MIN_SCAN_INTERVAL_MS - (now - last);
+        if (wait <= 0) {
+            runScan(content);
+        } else if (pending.add(content)) {
+            content.postDelayed(() -> {
+                pending.remove(content);
+                if (content.isAttachedToWindow()) runScan(content);
+            }, wait);
+        }
+    }
+
+    private static void runScan(View content) {
+        lastScan.put(content, SystemClock.uptimeMillis());
+        scans++;
+        scan(content, 0, TOP);
+    }
+
+    static String scanCount() {
+        return String.valueOf(scans);
     }
 
     /** Where in the screen the scan currently is. */

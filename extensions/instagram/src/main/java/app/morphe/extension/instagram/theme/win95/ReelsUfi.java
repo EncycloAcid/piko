@@ -62,6 +62,13 @@ final class ReelsUfi {
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             column.draw(new Canvas(bitmap));
             List<Rect> icons = findIcons(bitmap, column.getResources().getDisplayMetrics().density);
+            note("Reels column " + width + "x" + height + ": " + icons.size() + " icons at "
+                    + icons);
+            if (icons.isEmpty()) {
+                // Not drawn yet: try again on the next scan instead of waiting out the interval.
+                lastRun.remove(column);
+                column.postDelayed(() -> update(column), MIN_INTERVAL_MS);
+            }
             float density = column.getResources().getDisplayMetrics().density;
             List<Drawable> mine = new ArrayList<>();
             for (int i = 0; i < icons.size() && i < ORDER.length; i++) {
@@ -80,6 +87,7 @@ final class ReelsUfi {
             added.put(column, mine);
         } catch (Throwable ex) {
             Logger.printException(() -> "Win95 reels buttons failed: ", ex);
+            note("Reels column failed: " + ex);
             if (previous != null) {
                 for (Drawable d : previous) overlay.add(d);
                 added.put(column, previous);
@@ -87,6 +95,12 @@ final class ReelsUfi {
         } finally {
             if (bitmap != null) bitmap.recycle();
         }
+    }
+
+    static String lastNote = "Reels column not seen yet";
+
+    private static void note(String text) {
+        lastNote = text;
     }
 
     /**

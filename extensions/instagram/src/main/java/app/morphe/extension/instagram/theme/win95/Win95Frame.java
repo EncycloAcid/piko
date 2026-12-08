@@ -312,6 +312,10 @@ public final class Win95Frame extends LinearLayout {
                     menu.item("Help Topics", true, false, () -> Win95Dialog.show(activity,
                             "Help", "Help is not available for this program.",
                             new String[]{"OK"}, null));
+                    menu.item("Skin report", true, false, () -> Win95Dialog.show(activity,
+                            "Skin report",
+                            "Scans: " + Win95Skinner.scanCount() + "\n" + ReelsUfi.lastNote,
+                            new String[]{"OK"}, null));
                     menu.separator();
                     menu.item("About " + windowTitle(activity), true, false, this::showAbout);
                     break;
