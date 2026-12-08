@@ -36,6 +36,8 @@ public final class PixelIcon extends Drawable {
     static final String MORE = "more";
     static final String CLOSE = "close";
     static final String SAVE = "save";
+    static final String SAVED = "saved";
+    static final String DOWNLOAD = "download";
 
     private static final int SIZE = 16;
 
@@ -287,6 +289,35 @@ public final class PixelIcon extends Drawable {
             "................",
     };
 
+    /** The bookmark filled in, for a saved post. */
+    private static final String[] BOOKMARK_FULL = filled(BOOKMARK);
+
+    /** A floppy disk: "save to disk" for piko's download button. */
+    private static final String[] FLOPPY = {
+            "................",
+            ".KKKKKKKKKKKKKK.",
+            ".KNNKLLLLLKGKNK.",
+            ".KNNKLLLLLKGKNK.",
+            ".KNNKLLLLLLLKNK.",
+            ".KNNKKKKKKKKKNK.",
+            ".KNNNNNNNNNNNNK.",
+            ".KNNWWWWWWWWNNK.",
+            ".KNNWGGGGGGWNNK.",
+            ".KNNWWWWWWWWNNK.",
+            ".KNNWGGGGGGWNNK.",
+            ".KNNWWWWWWWWNNK.",
+            ".KNNWWWWWWWWNNK.",
+            ".KNNWWWWWWWWNNK.",
+            ".KKKKKKKKKKKKKK.",
+            "................",
+    };
+
+    private static String[] filled(String[] grid) {
+        String[] out = new String[grid.length];
+        for (int i = 0; i < grid.length; i++) out[i] = grid[i].replace('W', 'N');
+        return out;
+    }
+
     private static final String[] CROSS = {
             "................",
             "................",
@@ -366,6 +397,10 @@ public final class PixelIcon extends Drawable {
                 return new String[][]{CUP};
             case SAVE:
                 return new String[][]{BOOKMARK};
+            case SAVED:
+                return new String[][]{BOOKMARK_FULL};
+            case DOWNLOAD:
+                return new String[][]{FLOPPY};
             default:
                 return new String[][]{CROSS};
         }

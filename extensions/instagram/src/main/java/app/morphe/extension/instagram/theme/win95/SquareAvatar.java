@@ -155,6 +155,32 @@ final class SquareAvatar extends Drawable {
         return null;
     }
 
+    /**
+     * Pictures clipped to a circle by their outline, whatever their class: DM rows and share
+     * sheets use other avatar views than the feed.
+     */
+    static boolean isRoundPicture(View view) {
+        if (!(view instanceof ImageView)) return false;
+        float density = view.getResources().getDisplayMetrics().density;
+        if (view.getWidth() < 24 * density) return false;
+        return view.getClipToOutline() && hasRoundOutline(view);
+    }
+
+    /** An outline that is a circle: a rounded rectangle whose radius is half its size. */
+    static boolean hasRoundOutline(View view) {
+        try {
+            ViewOutlineProvider provider = view.getOutlineProvider();
+            if (provider == null || view.getWidth() == 0) return false;
+            android.graphics.Outline outline = new android.graphics.Outline();
+            provider.getOutline(view, outline);
+            if (android.os.Build.VERSION.SDK_INT < 24) return false;
+            float radius = outline.getRadius();
+            return radius >= Math.min(view.getWidth(), view.getHeight()) / 2f - 2;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
     /** Instagram's avatar views, and subclasses such as the story tray's. */
     static boolean isAvatar(View view) {
         if (!(view instanceof ImageView)) return false;

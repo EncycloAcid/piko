@@ -301,6 +301,8 @@ public final class Win95Frame extends LinearLayout {
                     menu.item("Refresh", true, false, activity::recreate);
                     break;
                 case "Options":
+                    menu.item("Restyle views", true, Win95.restylesViews(activity),
+                            () -> Win95.setRestyleViews(activity, !Win95.restylesViews(activity)));
                     menu.item("Scrollbars", true, Win95.hasScrollbars(activity),
                             () -> Win95.setScrollbars(activity, !Win95.hasScrollbars(activity)));
                     menu.separator();

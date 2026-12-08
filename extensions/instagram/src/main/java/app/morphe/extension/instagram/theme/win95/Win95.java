@@ -50,6 +50,7 @@ public final class Win95 {
     private static final String KEY_FULLSCREEN = "fullscreen";
     private static final String KEY_TITLE_BAR = "title_bar";
     private static final String KEY_SCROLLBARS = "scrollbars";
+    private static final String KEY_RESTYLE = "restyle_views";
     private static final String[] TAB_BAR_IDS = {"tab_bar", "bottom_tab_bar"};
 
     private static boolean installed;
@@ -159,6 +160,18 @@ public final class Win95 {
         activity.recreate();
     }
 
+    /** Whether Instagram's own views are restyled; off leaves only the window and colors. */
+    static boolean restylesViews(Context context) {
+        return prefs(context).getBoolean(KEY_RESTYLE, true);
+    }
+
+    static void setRestyleViews(Activity activity, boolean on) {
+        prefs(activity).edit().putBoolean(KEY_RESTYLE, on).apply();
+        // Restyled views keep their look until Instagram is restarted.
+        activity.finishAffinity();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     static boolean isFullscreen(Context context) {
         return prefs(context).getBoolean(KEY_FULLSCREEN, false);
     }
@@ -195,7 +208,7 @@ public final class Win95 {
                     attach(activity);
                     applySystemBars(activity);
                     styleTabBar(activity);
-                    Win95Skinner.watch(activity);
+                    if (restylesViews(activity)) Win95Skinner.watch(activity);
                     maybeGreet(activity);
                 }
 

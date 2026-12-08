@@ -286,8 +286,13 @@ final class Win95Skinner {
                 centered = true;
             }
 
-            if (SquareAvatar.isAvatar(view)) {
+            if (SquareAvatar.isAvatar(view) || SquareAvatar.isRoundPicture(view)) {
                 squareAvatar((ImageView) view, tray);
+            } else if (isRoundButton(view)) {
+                // Round share-sheet buttons ("Copy link", "SMS") become square buttons.
+                bevelButton(view, 4, true);
+                if (view instanceof ImageView) ((ImageView) view).setImageTintList(
+                        android.content.res.ColorStateList.valueOf(Win95.BLACK));
             }
             if ("gradient_spinner".equals(id) || cls.endsWith(".GradientSpinner")) {
                 hideRing(view);
@@ -319,22 +324,30 @@ final class Win95Skinner {
                     && !SquareAvatar.isAvatar(view) && storyIcon(id) != null) {
                 ImageView image = (ImageView) view;
                 String name = storyIcon(id);
-                if (PixelIcon.LIKE.equals(name) && isLiked(image)) name = PixelIcon.LIKED;
-                icon(image, name);
+                if (PixelIcon.LIKE.equals(name)) likeIcon(image);
+                else icon(image, name);
                 if ("header".equals(story)) bevelButton(view, 4, true);
             } else if (id != null && LIKE_IDS.contains(id)) {
                 ImageView target = iconView(view);
-                if (target != null) icon(target, isLiked(target) ? PixelIcon.LIKED : PixelIcon.LIKE);
-                if (id.startsWith("row_feed")) bevelButton(view, 2);
+                if (target != null) likeIcon(target);
+                // Small square buttons under the photo, like the mockup.
+                if (id.startsWith("row_feed")) bevelButton(view, 0, true);
             } else if (id != null && ICONS.containsKey(id)) {
                 ImageView target = iconView(view);
                 if (target != null) icon(target, ICONS.get(id));
-                if (id.startsWith("row_feed") || actionBar != null) {
-                    bevelButton(view, id.startsWith("row_feed_button_options") ? 4 : 2);
+                if (id.startsWith("row_feed_button_options")) {
+                    bevelButton(view, 4);
+                } else if (id.startsWith("row_feed")) {
+                    bevelButton(view, 0, true);
+                } else if (actionBar != null) {
+                    bevelButton(view, 2);
                 }
             } else if ("row_feed_button_save".equals(id)) {
                 // Plain bookmark, no button edge, like the mockup.
                 if (view.getBackground() instanceof ButtonBackground) view.setBackground(null);
+                ImageView target = iconView(view);
+                if (target != null) stateIcon(target, StateIcon.FILLED, PixelIcon.SAVE, PixelIcon.SAVED);
+                downloadIcon(view);
             } else if (id != null && FIELD_IDS.contains(id)) {
                 sunkenField(view);
             } else if (id != null && POST_BUTTON_IDS.contains(id)) {
@@ -418,14 +431,71 @@ final class Win95Skinner {
      * Some screens (the DM inbox, sheets) paint large white panels with a fixed color rather
      * than a theme color; those become silver like the rest of the window.
      */
+    private static final Map<Drawable, Boolean> whiteChecked = new WeakHashMap<>();
+
     private static void whitePanelToSilver(View view) {
         if (view instanceof EditText) return;
         Drawable background = view.getBackground();
-        if (!(background instanceof android.graphics.drawable.ColorDrawable)) return;
-        if (((android.graphics.drawable.ColorDrawable) background).getColor() != Win95.WHITE) return;
+        if (background == null || background instanceof BevelDrawable
+                || background instanceof EtchedDrawable || background instanceof ButtonBackground) return;
         int screen = view.getResources().getDisplayMetrics().widthPixels;
-        if (view.getWidth() < screen / 2) return;
-        view.setBackgroundColor(Win95.SILVER);
+        if (view.getWidth() < screen / 2 || view.getHeight() < 40 * density(view)) return;
+        boolean white;
+        if (background instanceof android.graphics.drawable.ColorDrawable) {
+            white = ((android.graphics.drawable.ColorDrawable) background).getColor() == Win95.WHITE;
+        } else {
+            Boolean known = whiteChecked.get(background);
+            if (known == null) {
+                known = isSolidWhite(background);
+                whiteChecked.put(background, known);
+            }
+            white = known;
+        }
+        if (white) view.setBackgroundColor(Win95.SILVER);
+    }
+
+    /** Whether a drawable paints plain opaque white, checked by drawing it small. */
+    private static boolean isSolidWhite(Drawable drawable) {
+        try {
+            int size = 8;
+            android.graphics.Bitmap probe = android.graphics.Bitmap.createBitmap(
+                    size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Rect saved = new android.graphics.Rect(drawable.getBounds());
+            drawable.setBounds(0, 0, size, size);
+            drawable.draw(new android.graphics.Canvas(probe));
+            drawable.setBounds(saved);
+            // Center pixels only: rounded corners stay see-through.
+            boolean white = true;
+            for (int y = 2; y < 6 && white; y++) {
+                for (int x = 2; x < 6; x++) {
+                    if (probe.getPixel(x, y) != Win95.WHITE) {
+                        white = false;
+                        break;
+                    }
+                }
+            }
+            probe.recycle();
+            return white;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    /** A small clickable circle, like the share sheet's "Copy link" and "SMS" buttons. */
+    private static boolean isRoundButton(View view) {
+        if (!view.isClickable() || view.getBackground() instanceof ButtonBackground) return false;
+        float density = density(view);
+        int w = view.getWidth();
+        int h = view.getHeight();
+        if (w < 32 * density || w > 80 * density || Math.abs(w - h) > 2 * density) return false;
+        Drawable background = view.getBackground();
+        if (background instanceof android.graphics.drawable.GradientDrawable) {
+            android.graphics.drawable.GradientDrawable g = (android.graphics.drawable.GradientDrawable) background;
+            if (android.os.Build.VERSION.SDK_INT >= 24
+                    && g.getShape() == android.graphics.drawable.GradientDrawable.OVAL) return true;
+            if (android.os.Build.VERSION.SDK_INT >= 24 && g.getCornerRadius() >= w / 2f - density) return true;
+        }
+        return SquareAvatar.hasRoundOutline(view);
     }
 
     private static void bold(TextView text) {
@@ -514,43 +584,46 @@ final class Win95Skinner {
         return null;
     }
 
+    /**
+     * Shows a pixel icon on a view. Instagram sets its icons again whenever it binds a post,
+     * so the pixel icon goes on top as the view's foreground and Instagram's own icon is
+     * faded out underneath, where its re-binding no longer shows.
+     */
     private static void icon(ImageView view, String name) {
-        Drawable current = view.getDrawable();
-        if (current instanceof PixelIcon && ((PixelIcon) current).name.equals(name)) return;
-        view.setImageDrawable(new PixelIcon(name, density(view)));
-        view.setImageTintList(null);
-        view.setColorFilter(null);
+        Drawable current = view.getForeground();
+        if (!(current instanceof PixelIcon && ((PixelIcon) current).name.equals(name))) {
+            view.setForeground(new PixelIcon(name, density(view)));
+        }
+        hideImage(view);
     }
 
-    /**
-     * Instagram swaps in a red heart once a post is liked. Rather than depend on its code,
-     * the icon it set is drawn small and checked for red.
-     */
-    private static boolean isLiked(ImageView view) {
-        Drawable drawable = view.getDrawable();
-        if (drawable == null) return false;
-        if (drawable instanceof PixelIcon) return PixelIcon.LIKED.equals(((PixelIcon) drawable).name);
-        try {
-            int size = 24;
-            android.graphics.Bitmap probe = android.graphics.Bitmap.createBitmap(
-                    size, size, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas canvas = new android.graphics.Canvas(probe);
-            android.graphics.Rect saved = new android.graphics.Rect(drawable.getBounds());
-            drawable.setBounds(0, 0, size, size);
-            drawable.draw(canvas);
-            drawable.setBounds(saved);
-            int red = 0;
-            for (int y = 0; y < size; y++) {
-                for (int x = 0; x < size; x++) {
-                    int c = probe.getPixel(x, y);
-                    if ((c >>> 24) > 128 && ((c >> 16) & 0xFF) > 180
-                            && ((c >> 8) & 0xFF) < 110 && (c & 0xFF) < 130) red++;
-                }
+    /** The thumbs-up, red once Instagram shows the post as liked. */
+    private static void likeIcon(ImageView view) {
+        stateIcon(view, StateIcon.RED, PixelIcon.LIKE, PixelIcon.LIKED);
+    }
+
+    private static void stateIcon(ImageView view, int mode, String off, String on) {
+        Drawable current = view.getForeground();
+        if (!(current instanceof StateIcon && ((StateIcon) current).isMode(mode))) {
+            view.setForeground(new StateIcon(view, mode, off, on, density(view)));
+        }
+        hideImage(view);
+    }
+
+    private static void hideImage(ImageView view) {
+        if (view.getImageAlpha() != 0) view.setImageAlpha(0);
+    }
+
+    /** piko's download button sits beside the bookmark, with no id of its own. */
+    private static void downloadIcon(View save) {
+        if (!(save.getParent() instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) save.getParent();
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child != save && child instanceof ImageView && child.getId() == View.NO_ID
+                    && child.isClickable()) {
+                icon((ImageView) child, PixelIcon.DOWNLOAD);
             }
-            probe.recycle();
-            return red > 12;
-        } catch (Exception ex) {
-            return false;
         }
     }
 
@@ -559,7 +632,7 @@ final class Win95Skinner {
      * the one right of it opens notifications.
      */
     private static void homeBarIcon(ImageView view) {
-        if (view.getDrawable() instanceof PixelIcon || view.getWidth() == 0) return;
+        if (view.getForeground() instanceof PixelIcon || view.getWidth() == 0) return;
         View bar = barOf(view);
         if (bar == null || bar.getWidth() == 0) return;
         int[] barPos = new int[2];
